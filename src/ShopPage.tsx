@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 import AdOverlay from './AdOverlay';
-import { RemoteConfigs } from './App';
+import type { RemoteConfigs } from './types';
 
 interface ShopPageProps {
   userCoins: number;

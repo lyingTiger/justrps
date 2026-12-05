@@ -36,6 +36,27 @@ export interface MsgPopupState {
   onConfirm?: (() => void) | null;
 }
 
+// game_configs 테이블의 원격 설정 (src/hooks/useRemoteConfigs.ts)
+export interface RemoteConfigs {
+  init_signup_coins: number;
+  init_signup_item_count: number;
+  daily_gift_item_count: number;
+  item_drop_rate: number;
+  ad_interstitial_freq: number;
+  auto_logout_limit: number;
+  popup_click_delay: number;
+  result_continue_cost: number;
+  result_continue_max: number;
+  load_save_cost_unit: number;
+  multi_limit_time_sec: number;
+  shop_ad_cooldown_sec: number;
+  shop_ad_reward_coins: number;
+  shop_ad_reward_items: number;
+  shop_ad_free_hours: number;
+  multi_item_stop_sec: number;
+  multi_diff_offset: number;
+}
+
 export interface LobbyStats {
   total_games: number;
   multi_win_rate: number;

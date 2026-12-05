@@ -18,9 +18,10 @@ npm run dev        # http://localhost:5173
 - 로컬에서는 `adBreak`가 없어서 광고 없이 바로 넘어가는 것이 정상
 
 ## 주요 파일
-- `src/App.tsx` — 화면 전환과 대부분의 상태·로직 (약 1,970줄). 화면 JSX는 `src/screens/`로 분리됨
+- `src/App.tsx` — 화면 전환과 대부분의 상태·로직 (약 1,780줄). 화면 JSX는 `src/screens/`, 일부 로직은 `src/hooks/`로 분리됨
+- `src/hooks/` — `useRemoteConfigs`(game_configs 로드 + 실시간 반영), `useLanguage`(lang, `t()`), `useSound`(효과음 로드·재생, 볼륨/음소거)
 - `src/screens/` — `AuthScreen`(로그인/회원가입), `AppHeader`, `AppFooter`, `LobbyScreen`, `ModeSelectScreen`, `LegalScreen`(약관/개인정보), `MessagePopup`(시스템 팝업). 상태는 없고 App에서 props로 받음
-- `src/types.ts` — 공용 타입 (`TFunction`, `View`, `UserItems`, `MsgPopupState` 등)
+- `src/types.ts` — 공용 타입 (`TFunction`, `View`, `UserItems`, `MsgPopupState`, `RemoteConfigs` 등)
 - `src/GameEngine.tsx` — 혼자 하기 게임 로직
 - `src/MultiGameEngine.tsx`, `src/WaitingRoom.tsx`, `src/MultiplayPage.tsx` — 멀티플레이 (로비, 대기실, 게임)
 - `src/ResultModal.tsx` — 혼자 하기 결과 화면. `checkAndShowAd()`(N판마다 광고)도 여기에 있음
@@ -48,8 +49,13 @@ npm run dev        # http://localhost:5173
 
 - **`App.tsx` 화면 분리**: 렌더 JSX를 `src/screens/`의 컴포넌트 7개로 옮김 (2,397줄 → 약 1,970줄). 상태와 로직은 App에 그대로 둠
 
+- **훅 분리 (1단계)**: 원격 설정, 다국어, 효과음을 `src/hooks/`로 옮김 (동작 변경 없음)
+
+## 알려진 문제
+- 멀티 얼음(스톱) 효과음 `playIceSound`(`src/hooks/useSound.ts`)가 없는 경로 `/sounds/beepbeep.mp3`를 재생하려 해서 소리가 안 남 (실제 폴더는 `public/sound/`). 음소거·볼륨 설정도 무시함. 어떤 소리를 쓸지(`beepbeep.mp3` / `item_stop.mp3`) 정한 뒤 고칠 것
+
 ## 다음 할 일
-- [ ] (선택) `App.tsx`의 상태·로직을 훅으로 나누기 (예: 인증, 원격 설정, 사운드, 게임 세션)
+- [ ] (선택) 나머지 상태·로직을 훅으로 나누기: `useRoomParticipants`(중간), `useAuth`/`useUserData`, `useGameSession`(높음, 서로 얽혀 있음)
 
 ## 개발 서버
 - `.claude/launch.json`에 `dev` 설정 있음 (`npm run dev`, 5173 포트가 사용 중이면 다른 포트로 열림)
