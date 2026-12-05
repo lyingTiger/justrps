@@ -9,6 +9,7 @@
 - 광고: Google AdSense (`index.html`), H5 게임 광고 `adBreak`는 `src/utils/ads.ts`로만 호출
   - 전면 광고(`type: 'next'`): 결과 화면 버튼에서 `checkAndShowAd()`가 `ad_frequency`판마다, 광고 제거 기간이면 생략
   - 보상형(`type: 'reward'`): 상점·이어하기·최고 기록 시작. 볼 수 있는 광고가 없으면(승인 전, 앱) 5초 대체 화면 `AdOverlay`로 보상, 중간에 닫으면 보상 없음
+  - 애드센스에서 H5 게임 광고가 활성화되지 않으면 구글이 아무 응답도 안 함 → 3초 안에 광고가 시작되지 않으면 "광고 없음"으로 처리 (2026-12-06 실제 사이트에서 무응답 확인)
   - 로컬 개발 서버는 vite 플러그인이 `data-adbreak-test="on"`을 붙여 테스트 광고만 나옴 (실제 사이트에서 광고 자동 클릭·시청 금지)
   - 앱(Capacitor)에서는 웹 광고 안 씀 → 나중에 AdMob
 

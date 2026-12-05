@@ -64,3 +64,15 @@ export default function AdOverlay({ isOpen, onClose, onReward, lang = 'ko' }: Ad
     </div>
   );
 }
+
+// 광고를 불러오는 동안(최대 몇 초) 보여 주는 안내
+export function AdLoading({ isOpen, lang = 'ko' }: { isOpen: boolean; lang?: 'ko' | 'en' }) {
+  if (!isOpen) return null;
+  return (
+    <div className="fixed inset-0 z-[190] bg-black/70 flex items-center justify-center animate-in fade-in">
+      <p className="text-[#FF9900] font-black text-sm animate-pulse">
+        {lang === 'en' ? 'Loading ad...' : '광고 불러오는 중...'}
+      </p>
+    </div>
+  );
+}

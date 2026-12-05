@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
-import AdOverlay from './AdOverlay';
+import AdOverlay, { AdLoading } from './AdOverlay';
 import { showRewardedAd } from './utils/ads';
 import type { RemoteConfigs } from './types';
 
@@ -145,6 +145,7 @@ export default function ShopPage({
           onReward={() => handleAdReward()} 
           lang={lang}
         />
+        <AdLoading isOpen={isAdLoading} lang={lang} />
       </div>
 
       {/* 💉 [신규] 외부 클릭 감지용 투명 레이어: 인벤토리 아이템 안내창이 열려있을 때만 활성화 */}

@@ -8,7 +8,7 @@ import TutorialPage from './TutorialPage';
 import WaitingRoom from './WaitingRoom'; 
 import MultiGameEngine from './MultiGameEngine'; 
 import ShopPage from './ShopPage';
-import AdOverlay from './AdOverlay';
+import AdOverlay, { AdLoading } from './AdOverlay';
 import { showRewardedAd, configureAds } from './utils/ads';
 import InfoPage from './InfoPage';
 import AuthScreen from './screens/AuthScreen';
@@ -1198,8 +1198,15 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   useEffect(() => { configureAds(isMuted); }, [isMuted]);
 
   const adFallbackRewardRef = useRef<(() => void) | null>(null);
+  const [isAdLoading, setIsAdLoading] = useState(false);
+  const adLoadingRef = useRef(false);
   const startRewardedAd = async (name: string, onReward: () => void) => {
+    if (adLoadingRef.current) return; // 두 번 눌림 방지
+    adLoadingRef.current = true;
+    setIsAdLoading(true);
     const result = await showRewardedAd(name);
+    adLoadingRef.current = false;
+    setIsAdLoading(false);
     if (result === 'viewed') onReward();
     else if (result === 'unavailable') {
       adFallbackRewardRef.current = onReward;
@@ -1586,6 +1593,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         onReward={() => { const reward = adFallbackRewardRef.current; adFallbackRewardRef.current = null; reward?.(); }}
         lang={lang}
       />
+      <AdLoading isOpen={isAdLoading} lang={lang} />
 
 
       <ResultModal 
