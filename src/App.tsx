@@ -715,6 +715,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        // 앞서 실패해서 떠 있던 인증 오류 팝업은 닫기
+        setMsgPopup(prev => (prev.title === "AUTH ERROR" ? { ...prev, isOpen: false } : prev));
         // 한 계정은 한 곳에서만: 다른 기기·탭의 기존 접속 끊기
         supabase.auth.signOut({ scope: 'others' }).catch(() => {});
         // 프로필이 없으면 fetchUserData에서 서버 함수 ensure_profile로 생성
@@ -729,6 +731,18 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
           ? "비밀번호가 너무 짧습니다.\n(최소 6자 이상)" 
           : "Password is too short.\n(Min 6 characters)";
       } 
+      // 이메일·비밀번호가 틀린 경우
+      else if (err.message.includes("Invalid login credentials")) {
+        errorDesc = lang === 'ko'
+          ? "이메일 또는 비밀번호가\n맞지 않습니다."
+          : "Wrong email or password.";
+      }
+      // 메일 인증을 아직 안 한 경우
+      else if (err.message.includes("Email not confirmed")) {
+        errorDesc = lang === 'ko'
+          ? "메일 인증을 마친 뒤\n로그인해 주세요."
+          : "Please verify your email first.";
+      }
       // 이미 가입된 이메일인 경우
       else if (err.message.includes("already registered")) {
         errorDesc = lang === 'ko'
