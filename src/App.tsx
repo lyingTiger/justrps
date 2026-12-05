@@ -419,7 +419,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       }
 
       // 📅 [B] 일일 보상 체크 (기존 로직 유지하되 신규 가입자도 포함됨)
-      const today = new Date().toISOString().split('T')[0];
+      // 한국 시간 기준 날짜 (서버 claim_daily_gift와 같은 기준, 자정 초기화)
+      const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().split('T')[0];
       const lastLogin = profile.last_login_date;
 
       // 가입 날짜가 1900-01-01이므로, 신규 가입자도 무조건 이 조건문을 통과하게 됩니다.

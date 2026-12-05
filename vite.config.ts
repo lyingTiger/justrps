@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import pkg from './package.json'
 
 export default defineConfig({
   plugins: [
@@ -10,6 +11,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  // 게임 정보 화면에 표시할 버전 (package.json의 version, 배포할 때마다 올림)
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     rollupOptions: {
       // 게임(index.html)과 운영 대시보드(dashboard/index.html → /dashboard) 두 페이지

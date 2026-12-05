@@ -69,12 +69,8 @@ export default function InfoPage({
             
             {/* 💉 이제 이 텍스트는 위 h1(로고)의 너비 안에서만 우측 정렬됩니다. */}
             <p className="text-[10px] text-zinc-500 font-bold uppercase mt-0 mb-4">
-              Ver. 1.1.86
+              Ver. {__APP_VERSION__}
             </p>
-          </div>
-
-          <div className="space-y-4 w-full text-zinc-400 text-[11px] font-bold uppercase leading-relaxed -mt-1">
-            <p>Designed for web browsers.</p>
           </div>
         </div>
       </div>

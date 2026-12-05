@@ -46,6 +46,9 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
     fetchRankings();
   }, [activeMode, myUserId]);
 
+  // 2라운드 이하 기록은 랭킹에 표시하지 않음 (바로 끝난 판 제외)
+  const MIN_RANK_ROUND = 3;
+
   const fetchRankings = async () => {
     if (!myUserId && activeMode === myBestLabel) return;
     setLoading(true);
@@ -57,6 +60,7 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
           .from('mode_records')
           .select('*, profiles(display_name)')
           .eq('user_id', myUserId)
+          .gte('best_round', MIN_RANK_ROUND)
           .order('best_round', { ascending: false }) // 라운드 높은 순
           .order('best_time', { ascending: true });   // 시간 짧은 순
 
@@ -77,6 +81,7 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
         .from('mode_records')
         .select('*, profiles(display_name)')
         .eq('mode', activeMode)
+        .gte('best_round', MIN_RANK_ROUND)
         .order('best_round', { ascending: false })
         .order('best_time', { ascending: true })
         .limit(10);
@@ -99,6 +104,7 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
           .select('*, profiles(display_name)')
           .eq('mode', activeMode)
           .eq('user_id', myUserId)
+          .gte('best_round', MIN_RANK_ROUND)
           .maybeSingle();
 
         if (myRecord) {
