@@ -1,33 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 
+// 실제 광고를 볼 수 없을 때(광고 승인 전, 앱 등) 보여 주는 대체 화면
+// 5초를 기다리면 보상 받기 버튼이 나옴
 interface AdOverlayProps {
   isOpen: boolean;
   onClose: () => void;       // 중간에 닫음 (보상 X)
-  onReward: () => void;      // 끝까지 다 봄 (보상 O)
+  onReward: () => void;      // 끝까지 기다림 (보상 O)
+  lang?: 'ko' | 'en';
 }
 
-export default function AdOverlay({ isOpen, onClose, onReward }: AdOverlayProps) {
-  const [timeLeft, setTimeLeft] = useState(5); // 5초 광고
-  const [canClose, setCanClose] = useState(false);
+const WAIT_SEC = 5;
+
+const TEXT = {
+  ko: { title: '잠시만 기다려 주세요', desc: '지금 볼 수 있는 광고가 없어\n잠시 후 보상을 드려요', wait: (s: number) => `${s}초 후 보상`, get: '보상 받기', close: '보상 없이 닫기' },
+  en: { title: 'Please wait', desc: 'No ad is available right now.\nYour reward is coming shortly.', wait: (s: number) => `Reward in ${s}s`, get: 'Get Reward', close: 'Close without reward' },
+};
+
+export default function AdOverlay({ isOpen, onClose, onReward, lang = 'ko' }: AdOverlayProps) {
+  const [timeLeft, setTimeLeft] = useState(WAIT_SEC);
+  const tx = TEXT[lang] || TEXT.ko;
 
   useEffect(() => {
-    if (!isOpen) {
-      setTimeLeft(5);
-      setCanClose(false);
-      return;
-    }
-
+    if (!isOpen) { setTimeLeft(WAIT_SEC); return; }
     const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          setCanClose(true); // 0초 되면 닫기 버튼 활성화
-          return 0;
-        }
+      setTimeLeft(prev => {
+        if (prev <= 1) { clearInterval(timer); return 0; }
         return prev - 1;
       });
     }, 1000);
-
     return () => clearInterval(timer);
   }, [isOpen]);
 
@@ -35,39 +35,31 @@ export default function AdOverlay({ isOpen, onClose, onReward }: AdOverlayProps)
 
   return (
     <div className="fixed inset-0 z-[200] bg-black flex flex-col items-center justify-center animate-in fade-in">
-      <div className="absolute top-4 right-4">
-        {canClose ? (
-          <button 
-            onClick={() => { onReward(); onClose(); }} 
-            className="bg-green-500 text-white font-black px-6 py-2 rounded-full shadow-lg animate-bounce"
+      <div className="text-center space-y-4 flex flex-col items-center px-6">
+        <h2 className="text-2xl font-black text-[#FF9900] italic uppercase">{tx.title}</h2>
+        <p className="text-zinc-300 text-sm whitespace-pre-line">{tx.desc}</p>
+
+        <div className="w-[200px] h-2 bg-zinc-800 rounded-full overflow-hidden mt-4 mx-auto">
+          <div
+            className="h-full bg-[#FF9900] transition-all duration-1000 ease-linear"
+            style={{ width: `${((WAIT_SEC - timeLeft) / WAIT_SEC) * 100}%` }}
+          />
+        </div>
+
+        {timeLeft === 0 ? (
+          <button
+            onClick={() => { onReward(); onClose(); }}
+            className="mt-4 bg-[#FF9900] text-black font-black px-8 py-3 rounded-2xl active:scale-95"
           >
-            GET REWARD & CLOSE
+            {tx.get}
           </button>
         ) : (
-          <div className="text-white font-mono font-bold opacity-50">
-            Reward in {timeLeft}s...
-          </div>
+          <div className="mt-4 h-12 flex items-center text-zinc-500 font-bold text-sm">{tx.wait(timeLeft)}</div>
         )}
       </div>
 
-      <div className="text-center space-y-4 flex flex-col items-center">
-        <h2 className="text-4xl font-black text-[#FF9900] italic uppercase animate-pulse">
-          ADVERTISEMENT
-        </h2>
-        <p className="text-white text-sm">This is a mock ad component.</p>
-        
-        {/* 광고 진행 바 */}
-        <div className="w-[200px] h-2 bg-zinc-800 rounded-full overflow-hidden mt-4 mx-auto">
-          <div 
-            className="h-full bg-[#FF9900]  transition-all duration-1000 ease-linear"
-            style={{ width: `${((5 - timeLeft) / 5) * 100}%` }}
-          />
-        </div>
-      </div>
-
-      {/* 강제 종료 버튼 (테스트용, 실제론 숨김) */}
       <button onClick={onClose} className="absolute bottom-10 text-zinc-600 text-xs underline">
-        Close without Reward
+        {tx.close}
       </button>
     </div>
   );

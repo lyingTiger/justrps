@@ -6,7 +6,11 @@
 - React 18 + TypeScript + Vite 6 + Tailwind 4 (처음에는 Figma Make에서 생성)
 - 백엔드: Supabase (프로젝트 `justRPS`, id `fwtggxslfborsyihpjnv`, 리전 ap-northeast-2)
 - 배포: Vercel (GitHub `lyingTiger/justRPS`의 main 브랜치에 push하면 자동 배포)
-- 광고: Google AdSense (`index.html`), 보상형 광고는 `adBreak`(H5 Games Ads)
+- 광고: Google AdSense (`index.html`), H5 게임 광고 `adBreak`는 `src/utils/ads.ts`로만 호출
+  - 전면 광고(`type: 'next'`): 결과 화면 버튼에서 `checkAndShowAd()`가 `ad_frequency`판마다, 광고 제거 기간이면 생략
+  - 보상형(`type: 'reward'`): 상점·이어하기·최고 기록 시작. 볼 수 있는 광고가 없으면(승인 전, 앱) 5초 대체 화면 `AdOverlay`로 보상, 중간에 닫으면 보상 없음
+  - 로컬 개발 서버는 vite 플러그인이 `data-adbreak-test="on"`을 붙여 테스트 광고만 나옴 (실제 사이트에서 광고 자동 클릭·시청 금지)
+  - 앱(Capacitor)에서는 웹 광고 안 씀 → 나중에 AdMob
 
 ## 실행
 ```bash
@@ -15,7 +19,7 @@ npm run dev        # http://localhost:5173
 ```
 - `.env`에 `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`가 필요 (양식: `.env.example`, 깃에 올리지 않음)
 - 로컬 개발 서버도 **실제 서비스 DB**에 연결됨 → 테스트하면 실제 데이터가 바뀜
-- 로컬에서는 `adBreak`가 없어서 광고 없이 바로 넘어가는 것이 정상
+- 로컬에서는 구글 테스트 광고("Rewarded ad example")가 나오는 것이 정상
 
 ## 주요 파일
 - `src/App.tsx` — 화면 전환과 대부분의 상태·로직 (약 1,670줄). 화면 JSX는 `src/screens/`, 일부 로직은 `src/hooks/`로 분리됨

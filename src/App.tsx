@@ -9,7 +9,7 @@ import WaitingRoom from './WaitingRoom';
 import MultiGameEngine from './MultiGameEngine'; 
 import ShopPage from './ShopPage';
 import AdOverlay from './AdOverlay';
-import AdLoadingOverlay from './AdLoadingOverlay';
+import { showRewardedAd, configureAds } from './utils/ads';
 import InfoPage from './InfoPage';
 import AuthScreen from './screens/AuthScreen';
 import AppHeader from './screens/AppHeader';
@@ -92,7 +92,6 @@ export default function App() {
   const [showAdOverlay, setShowAdOverlay] = useState(false);
   const lastFetchedId = useRef<string | null>(null);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
-  const [showAdLoading, setShowAdLoading] = useState(false);
   const hasCheckedDailyRef = useRef(false); // 💉 일일 보상 체크 여부
 
   // 💉 방 만들기 아이템전 설정 저장용 상태
@@ -281,8 +280,6 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   };
 
   const [adFreeUntil, setAdFreeUntil] = useState<string | null>(null); 
-  const [playCount, setPlayCount] = useState(0); 
-  const [pendingBestRound, setPendingBestRound] = useState<number | null>(null); 
   const [sessionStartTime, setSessionStartTime] = useState(0); 
   // 혼자 하기 서버 세션 (start_game_session) + 서버 검증용 입력 기록
   type SoloSession = { id: string | null; seed: string; diffOffset: number; itemRate: number; mode: string };
@@ -291,7 +288,6 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   // 멀티 게임 서버 세션 (MultiGameEngine이 채우고, 끝날 때 saveSessionRewards가 정산)
   const multiSessionRef = useRef<MultiSession | null>(null);
   const soloEventsRef = useRef<RoundEvent[]>([]);
-  const [pendingBestTime, setPendingBestTime] = useState(0);   
 
   const [canClickPopup, setCanClickPopup] = useState(false);
 
@@ -1013,20 +1009,6 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
 
   // ------------------------------------------------------------------
-  // 💉 [광고 제어] 게임 3판마다 전면 광고 호출 로직
-  // ------------------------------------------------------------------
-  const showInterstitialAd = () => {
-    if (adFreeUntil) {
-      const now = new Date();
-      const expiryDate = new Date(adFreeUntil);
-      if (now < expiryDate) return; 
-    }
-    console.log("🎬 Interstitial Ad Logic...");
-  };
-
-
-  
-  // ------------------------------------------------------------------
   // 💉 [게임 로직] 결과 처리 및 신기록 DB 업서트 핸들러
   // ------------------------------------------------------------------
   const handleGameOver = async (finalRound: number, entryTime: number) => {
@@ -1045,29 +1027,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         if (!data?.ok) console.warn("기록 검증 실패:", data?.reason);
         else if (data.is_new_record) setResultData(prev => ({ ...prev, isNewRecord: true }));
       }
-    } catch (err) { console.error(err); } finally {
-      const newPlayCount = playCount + 1;
-      setPlayCount(newPlayCount);
-      if (newPlayCount >= 3) { showInterstitialAd(); setPlayCount(0); }
-    }
-
-    const newPlayCount = playCount + 1;
-    setPlayCount(newPlayCount);
-
-    // 💉 5판이 되었을 때 광고 시퀀스 시작
-    if (newPlayCount >= 5 && !adFreeUntil) { // 광고 제거 상품 미구매 시
-      setShowAdLoading(true); // 1. 로딩 오버레이 먼저 표시
-      setPlayCount(0); // 카운트 초기화
-
-      // 1.5초 뒤에 실제 광고 오버레이로 교체
-      setTimeout(() => {
-        setShowAdLoading(false);
-        setShowAdOverlay(true); 
-      }, 1500);
-    } else {
-      // 5판이 안 됐을 때는 바로 결과창
-      setShowResultModal(true);
-    }
+    } catch (err) { console.error(err); }
+    // N판마다 광고는 결과 화면 버튼(checkAndShowAd)에서 처리
   };
 
 
@@ -1084,7 +1045,6 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       return;
     }
     const bestRound = record.best_round || 1;
-    const bestTime = record.best_time || 0;
     const bestInfo = t('popup', 'play_from_best_desc')
       .replace('{{mode}}', t('modeSelect', `mode_${selectedOption.split(' ')[0].toLowerCase()}`))
       .replace('{{round}}', String(bestRound));
@@ -1114,10 +1074,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         title: t('popup', 'msg_ad_start_title'),
         desc: t('popup', 'msg_watch_ad'),
         onConfirm: () => {
-          setPendingBestRound(bestRound);
-          setPendingBestTime(bestTime);
-          setShowAdOverlay(true); 
           setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+          startRewardedAd('play_from_best', () => startSoloGame('best'));
         }
       });
     }
@@ -1235,30 +1193,25 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   // ------------------------------------------------------------------
   // 💉 [광고 로직] 보상형 광고 시청 완료 후 이어하기 처리 핸들러
   // ------------------------------------------------------------------
-  const handleAdContinueSuccess = () => {
-    setShowAdOverlay(false);
-    if (pendingBestRound !== null) {
-      setPendingBestRound(null);
-      setPendingBestTime(0);
-      startSoloGame('best');
-      return;
+  // 보상형 광고: 실제 광고를 먼저 시도하고, 볼 수 있는 광고가 없으면(승인 전·앱 등) 대체 화면(AdOverlay)으로 보상
+  // 광고 소리는 효과음 음소거 설정을 따름
+  useEffect(() => { configureAds(isMuted); }, [isMuted]);
+
+  const adFallbackRewardRef = useRef<(() => void) | null>(null);
+  const startRewardedAd = async (name: string, onReward: () => void) => {
+    const result = await showRewardedAd(name);
+    if (result === 'viewed') onReward();
+    else if (result === 'unavailable') {
+      adFallbackRewardRef.current = onReward;
+      setShowAdOverlay(true);
     }
-    setContinueCount(prev => prev - 1);
-    setShowResultModal(false);
+    // dismissed: 중간에 닫으면 보상 없음
   };
 
-  const handleAdExited = () => {
-    setMsgPopup({
-      isOpen: true,
-      title: "WAIT!",
-      desc: "지금 종료하면\n획득한 코인과 아이템을\n모두 잃게 됩니다.",
-      onConfirm: () => {
-        // 유저가 알겠다고 하면 코인 버리고 로비로 이동
-        setSessionCoins(0);
-        setView('lobby');
-      }
-      // 취소(cancel) 버튼을 누르면 광고 화면으로 다시 복귀하는 흐름
-    });
+  // 광고 보고 이어하기
+  const handleAdContinueSuccess = () => {
+    setContinueCount(prev => prev - 1);
+    setShowResultModal(false);
   };
 
 
@@ -1417,6 +1370,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
           <WaitingRoom 
             roomId={currentRoomId} 
             t={(viewKey, itemKey) => t(viewKey as any, itemKey)}
+            lang={lang}
             onLeave={async () => { playClickSound(); await leaveCurrentRoom(); setView('multiplay'); }} 
             onStartGame={() => { playClickSound(); setView('multiBattle'); }}
             // ✨ [추가] 팝업 제어 함수를 props로 내려줍니다.
@@ -1628,11 +1582,10 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       {/* 💉 오버레이 모달 및 시스템 팝업 렌더링 */}
       <AdOverlay 
         isOpen={showAdOverlay} 
-        onClose={handleAdExited} // 아까 만든 경고 팝업 로직 연결
-        onReward={handleAdContinueSuccess} 
+        onClose={() => { setShowAdOverlay(false); adFallbackRewardRef.current = null; }}
+        onReward={() => { const reward = adFallbackRewardRef.current; adFallbackRewardRef.current = null; reward?.(); }}
+        lang={lang}
       />
-
-      <AdLoadingOverlay isOpen={showAdLoading} />
 
 
       <ResultModal 
@@ -1678,7 +1631,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
           setShowResultModal(false); 
           setView('shop'); 
         }} 
-        onWatchAd={() => setShowAdOverlay(true)} 
+        onWatchAd={() => startRewardedAd('continue', handleAdContinueSuccess)} 
         t={(key: string) => t('resultModal', key)}
       />
 

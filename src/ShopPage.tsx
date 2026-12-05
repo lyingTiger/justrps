@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
 import AdOverlay from './AdOverlay';
+import { showRewardedAd } from './utils/ads';
 import type { RemoteConfigs } from './types';
 
 interface ShopPageProps {
@@ -13,6 +14,7 @@ interface ShopPageProps {
   playClickSound?: () => void; // 💉 사운드 프롭 추가됨
   configs: RemoteConfigs;
   t: (view: string, key: string) => string;
+  lang?: 'ko' | 'en';
   }
 
 
@@ -26,7 +28,8 @@ export default function ShopPage({
   onUpdateCoins,
   playClickSound,
   configs,
-  t
+  t,
+  lang = 'ko'
 }: ShopPageProps) {
 
   const [infoTarget, setInfoTarget] = useState<string | null>(null);
@@ -65,10 +68,16 @@ export default function ShopPage({
     }
   };
 
-  const startAd = (type: typeof adType) => {
-    if (adCooldown > 0) return;
+  const [isAdLoading, setIsAdLoading] = useState(false);
+  const startAd = async (type: typeof adType) => {
+    if (adCooldown > 0 || isAdLoading) return;
     setAdType(type);
-    setIsAdOpen(true);
+    // 실제 광고를 먼저 시도, 볼 수 있는 광고가 없으면 대체 화면(AdOverlay)
+    setIsAdLoading(true);
+    const result = await showRewardedAd(`shop_${type}`);
+    setIsAdLoading(false);
+    if (result === 'viewed') handleAdReward(type);
+    else if (result === 'unavailable') setIsAdOpen(true);
   };
 
   const itemNames = { 
@@ -79,11 +88,11 @@ export default function ShopPage({
   };
 
 
-  const handleAdReward = async () => {
+  const handleAdReward = async (type: typeof adType = adType) => {
     if (!currentUserId) return;
 
     // 보상 지급과 쿨타임 확인은 서버 함수 claim_ad_reward에서 처리
-    const { data, error } = await supabase.rpc('claim_ad_reward', { p_type: adType });
+    const { data, error } = await supabase.rpc('claim_ad_reward', { p_type: type });
     if (error || !data?.ok) {
       if (error) console.error("광고 보상 실패:", error);
       if (data?.reason === 'cooldown') setAdCooldown(data.wait_sec);
@@ -93,10 +102,10 @@ export default function ShopPage({
     setAdCooldown(configs.shop_ad_cooldown_sec);
     onUpdateCoins(data.coins);
 
-    if (adType === 'coins') {
+    if (type === 'coins') {
         const bonus = configs.shop_ad_reward_coins;
         setRewardPopup({ isOpen: true, title: `+${bonus.toLocaleString()}`, desc: t('shop', 'COINS_ADDED'), icon: "/images/coin.png" });
-    } else if (adType === 'remove_ads') {
+    } else if (type === 'remove_ads') {
         if (data.ad_free_until) {
           setAdFreeTimeLeft(Math.max(0, Math.floor((new Date(data.ad_free_until).getTime() - Date.now()) / 1000)));
         }
@@ -113,14 +122,14 @@ export default function ShopPage({
         // 💉 [수술 포인트] adType에 따른 정확한 파일명 매핑
         // adType이 'color'여도 이미지는 'itemColor.png'를 보여줘야 함
         let iconName = "";
-        if (adType === 'stop') iconName = "itemStop3sec.png";
-        else if (adType === 'switch') iconName = "itemSwitchBtn.png";
-        else if (adType === 'color') iconName = "itemColor.png"; 
-        else if (adType === 'heal') iconName = "itemHeal.png";
+        if (type === 'stop') iconName = "itemStop3sec.png";
+        else if (type === 'switch') iconName = "itemSwitchBtn.png";
+        else if (type === 'color') iconName = "itemColor.png"; 
+        else if (type === 'heal') iconName = "itemHeal.png";
 
         setRewardPopup({ 
           isOpen: true, 
-          title: `${t('shop', adType.toUpperCase())} +${configs.shop_ad_reward_items}`, 
+          title: `${t('shop', type.toUpperCase())} +${configs.shop_ad_reward_items}`, 
           desc: t('shop', 'REWARD_DESC'), 
           icon: `/images/${iconName}` // ✨ 매핑된 정확한 파일명 사용
         });
@@ -133,7 +142,8 @@ export default function ShopPage({
         <AdOverlay 
           isOpen={isAdOpen} 
           onClose={() => setIsAdOpen(false)} 
-          onReward={handleAdReward} 
+          onReward={() => handleAdReward()} 
+          lang={lang}
         />
       </div>
 

@@ -10,6 +10,12 @@ export default defineConfig({
     // Tailwind is not being actively used – do not remove them
     react(),
     tailwindcss(),
+    // 개발 서버에서는 테스트 광고만 나오도록 (실제 광고 노출·클릭 방지)
+    {
+      name: 'adbreak-test-in-dev',
+      apply: 'serve',
+      transformIndexHtml: (html: string) => html.replace('data-ad-frequency-hint=', 'data-adbreak-test="on" data-ad-frequency-hint='),
+    },
   ],
   // 게임 정보 화면에 표시할 버전 (package.json의 version, 배포할 때마다 올림)
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },

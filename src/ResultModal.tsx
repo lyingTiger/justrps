@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from './supabaseClient';
+import { showInterstitialAd } from './utils/ads';
 
-declare var adBreak: any;
 
 interface ResultModalProps {
   isOpen: boolean;
@@ -29,21 +29,15 @@ interface ResultModalProps {
 export const checkAndShowAd = async (userId: string, configs: any, onComplete: () => void) => {
   try {
     const { data } = await supabase.rpc('increment_play_count', { user_id: userId });
-    
-    // 💡 [수정] configs 인자를 사용하여 원격 구성값 참조
     const targetFrequency = parseInt(configs?.ad_frequency || '5');
-    
-    if (data && data % targetFrequency === 0 && typeof adBreak === 'function') {
-      adBreak({
-        type: 'reward',
-        name: 'play_limit_reached',
-        beforeAd: () => console.log("Ad starting"),
-        afterAd: () => onComplete(),
-        adDismissed: () => onComplete(),
-      });
-    } else {
-      onComplete();
-    }
+    if (!data || data % targetFrequency !== 0) { onComplete(); return; }
+
+    // 광고 제거 보상 기간이면 광고 없이 진행
+    const { data: profile } = await supabase.from('profiles').select('ad_free_until').eq('id', userId).maybeSingle();
+    if (profile?.ad_free_until && new Date(profile.ad_free_until) > new Date()) { onComplete(); return; }
+
+    // N판마다 전면 광고 (광고가 없으면 바로 진행)
+    showInterstitialAd('play_limit_reached', onComplete);
   } catch (e) {
     console.error("Ad logic error:", e);
     onComplete();
