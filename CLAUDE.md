@@ -33,9 +33,9 @@ npm run dev        # http://localhost:5173
 
 ## Supabase 구조
 - 테이블: `profiles`(코인, 아이템, play_count 등), `rooms`, `room_participants`, `room_bans`, `game_records`, `game_logs`, `mode_records`, `game_saves`, `game_configs`(원격 설정, 예: ad_frequency), `site_stats`, `visitor_logs`
-- RPC: `increment_play_count(user_id)` → 광고 빈도 계산용 (본인 것만), `update_best_score`, `update_multiplay_result`, `get_user_stats`, `increment_visitor` 등
+- RPC: `increment_play_count(user_id)` → 광고 빈도 계산용 (본인 것만), `update_multiplay_result`, `get_user_stats`, `increment_visitor` 등
 - 코인·아이템·기록 서버 함수 (2026-12-05, 전부 SECURITY DEFINER, 본인 계정만, 금액은 `game_configs`에서 읽음 → 내부 함수 `_cfg`)
-  - `ensure_profile`, `claim_daily_gift`, `save_session_rewards`(한 번에 코인 1,000·아이템 종류별 10개까지), `spend_coins('continue'|'play_from_best'|'load_save')`, `save_game`, `claim_ad_reward(type)`(쿨타임 서버 확인), `update_best_score`(더 좋은 기록만 저장, 신기록이면 true)
+  - `ensure_profile`, `claim_daily_gift`, `save_session_rewards`(한 번에 코인 1,000·아이템 종류별 10개까지), `spend_coins('continue'|'play_from_best'|'load_save')`, `save_game`, `claim_ad_reward(type)`(쿨타임 서버 확인), `update_best_score`(더 좋은 기록만 저장, 신기록이면 true, 클라이언트 실행 불가 — 서버 함수 안에서만)
   - 가입 선물: auth 트리거 `on_auth_user_created` → `handle_new_user()`가 프로필 생성 시 지급
 - 추천인 보상: `profiles.referral_code`(6자리 고유 코드, 설정 화면에 표시). 가입 때 입력한 코드는 `pending_referral_code`에 보관 → 메일 인증 후 첫 로그인에서 `claim_referral()`이 양쪽에 지급 (1번만, 자기 추천 불가, 추천인은 `referral_max_per_user`명까지). 금액은 `referral_bonus_coins`, `referral_bonus_items`
 - 혼자 하기 검증 (2026-12-05): 시작 시 `start_game_session(mode, 'new'|'best'|'load')`이 시드 발급(`game_sessions` 테이블) → 클라이언트는 `src/utils/gameSeed.ts`로 같은 순서 생성 → 게임오버·저장·종료 때 입력 기록(`[{r, t, a:[...]}]`)을 `sync_game_session(id, events, 'record'|'save'|'finish')`으로 보내면 서버가 처음부터 다시 판정해서 기록·저장·보상 처리
@@ -76,9 +76,9 @@ npm run dev        # http://localhost:5173
 
 - **예전 화면 정리**: `src/hooks/useVersionCheck.ts`가 5분마다·탭으로 돌아올 때 서버 `index.html`의 JS 파일 이름을 비교 → 새 버전이면 로비 등 게임 밖 화면에서 자동 새로고침
 - **한 계정 한 곳 접속**: 로그인 직후(이메일은 바로, 구글·카카오는 `pending_signout_others` 표시로 복귀 후) `signOut({ scope: 'others' })`. 끊긴 쪽은 1분마다 `getUser()` 실패를 보고 게임이 끝난 뒤 로그아웃 팝업
+- **검증 2단계 (예전 경로 닫기)**: `update_best_score`, 예전 `save_game(text,int,double)` 실행 권한과 `game_logs` 직접 INSERT 회수 (마이그레이션 `close_old_unverified_record_paths`). 기록·저장·게임 로그는 이제 `sync_game_session`(서버 함수 안)으로만 남음
 
 ## 알려진 문제
-- **검증 2단계 남음 (배포 후)**: 예전 경로가 아직 열려 있음 → 클라이언트의 `update_best_score`, 예전 `save_game(text,int,double)` 실행 권한과 `game_logs` 직접 INSERT 회수 (새 코드는 셋 다 안 씀)
 - 멀티플레이는 아직 검증 없음 (보상은 `save_session_rewards`의 1회 상한 + 하루 상한만). 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응
 
 ## 다음 할 일
