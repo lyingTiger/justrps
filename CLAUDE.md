@@ -33,7 +33,12 @@ npm run dev        # http://localhost:5173
 
 ## Supabase 구조
 - 테이블: `profiles`(코인, 아이템, play_count 등), `rooms`, `room_participants`, `room_bans`, `game_records`, `game_logs`, `mode_records`, `game_saves`, `game_configs`(원격 설정, 예: ad_frequency), `site_stats`, `visitor_logs`
-- RPC: `increment_play_count(user_id)` → 광고 빈도 계산용 (정상 동작), `add_coins_batch`, `update_user_items`, `update_best_score`, `update_multiplay_result`, `get_user_stats`, `handle_referral_bonus`, `increment_visitor` 등
+- RPC: `increment_play_count(user_id)` → 광고 빈도 계산용 (본인 것만), `update_best_score`, `update_multiplay_result`, `get_user_stats`, `increment_visitor` 등
+- 코인·아이템·기록 서버 함수 (2026-12-05, 전부 SECURITY DEFINER, 본인 계정만, 금액은 `game_configs`에서 읽음 → 내부 함수 `_cfg`)
+  - `ensure_profile`, `claim_daily_gift`, `save_session_rewards`(한 번에 코인 1,000·아이템 종류별 10개까지), `spend_coins('continue'|'play_from_best'|'load_save')`, `save_game`, `claim_ad_reward(type)`(쿨타임 서버 확인), `update_best_score`(더 좋은 기록만 저장, 신기록이면 true)
+  - 가입 선물: auth 트리거 `on_auth_user_created` → `handle_new_user()`가 프로필 생성 시 지급
+- 추천인 보상: `profiles.referral_code`(6자리 고유 코드, 설정 화면에 표시). 가입 때 입력한 코드는 `pending_referral_code`에 보관 → 메일 인증 후 첫 로그인에서 `claim_referral()`이 양쪽에 지급 (1번만, 자기 추천 불가, 추천인은 `referral_max_per_user`명까지). 금액은 `referral_bonus_coins`, `referral_bonus_items`
+- 회원 탈퇴: `delete_my_account()` (방 나가기, 기록 삭제, auth 계정 삭제)
 - `room_participants` 트리거는 `tr_room_participants_change` 하나 (AFTER INSERT OR DELETE → 함수 `handle_room_participants_change()`, SECURITY DEFINER)
   - 인원수(`rooms.current_players`) 갱신, 남은 인원 0명이면 방 삭제, 방장(`creator_id`)이 나가면 `joined_at`이 가장 이른 참가자에게 위임
   - 클라이언트도 마지막 사람이 나갈 때 `rooms`를 직접 DELETE함 (`room_participants`는 ON DELETE CASCADE)
@@ -58,10 +63,12 @@ npm run dev        # http://localhost:5173
 
 - **보안 1단계**: 남의 코인·아이템을 바꿀 수 있던 함수에 본인 확인 추가, `anon` 실행 권한 회수, 아이템 공격과 이탈 처리를 서버 함수로 옮기고 넓은 수정 정책 삭제 (마이그레이션 `secure_coin_item_rpcs_and_add_use_item`, `add_mark_player_left`, `drop_broad_room_participants_update_policy`). 혼자 남았을 때 힐이 차감되지 않던 버그도 수정
 
+- **보안 2단계 (서버 함수 전환)**: 코인·아이템·기록 변경을 서버 함수로 옮김. 가입 선물이 지급되지 않던 문제, 이어하기 코인이 DB에서 차감되지 않던 문제, `update_best_score` 충돌 에러, `game_logs`에 남의 id로 기록 가능하던 문제 수정
+- **추천인 보상 재구현** (추천 코드 방식), **회원 탈퇴 동작하게 수정**, **얼음 효과음** `public/sound/ice.wav` 추가 (`useSound`의 `playIceSound`, 음소거·볼륨 적용)
+
 ## 알려진 문제
-- **추천인 보상이 동작하지 않음**: 이메일 가입은 메일 인증 전이라 `signUp` 직후 로그인 상태가 아님 → `handle_referral_bonus`(SECURITY INVOKER)의 지급 UPDATE가 RLS에 막힘. 추천인 쪽은 로그인해도 남의 행이라 막힘. 또 로그인한 사용자가 이 함수를 직접 불러 자기 코인을 마음대로 늘릴 수 있음(금액을 인자로 받음). 지급 시점·방식을 정해서 서버에서 처리하도록 다시 만들어야 함
-- **자기 계정 조작 가능 (보안 2단계, 선택)**: `profiles` UPDATE 정책이 본인 행의 모든 칸을 허용해서 자기 코인·아이템·전적을 직접 바꿀 수 있음. `mode_records`도 본인 기록 직접 쓰기 가능. 코인 흐름을 서버 함수로 옮기고 칼럼 권한을 제한해야 함 (게임 진행이 클라이언트라 점수 조작은 완전히 막을 수 없음)
-- 멀티 얼음(스톱) 효과음 `playIceSound`(`src/hooks/useSound.ts`)가 없는 경로 `/sounds/beepbeep.mp3`를 재생하려 해서 소리가 안 남 (실제 폴더는 `public/sound/`). 음소거·볼륨 설정도 무시함. 어떤 소리를 쓸지(`beepbeep.mp3` / `item_stop.mp3`) 정한 뒤 고칠 것
+- **보안 2단계 마무리 남음**: 클라이언트는 서버 함수로 바꿨지만, `profiles`의 직접 UPDATE/INSERT 권한과 `mode_records` 직접 쓰기, 예전 함수(`add_coins_batch`, `update_user_items`, `increment_coin`)는 아직 열려 있음. 새 코드 배포 후 닫을 것 (`profiles`는 `display_name`, `last_selected_option`, `last_is_item_mode`, `updated_at`만 허용). 게임 진행이 클라이언트라 점수 조작은 완전히 막을 수 없음
+- 기존 가입자 중 가입 선물(300코인 등)을 못 받은 계정이 있음 (2026-12-05 이전 트리거가 코인 0으로 생성)
 
 ## 다음 할 일
 - [ ] (선택) 나머지 상태·로직을 훅으로 나누기: `useRoomParticipants`(중간), `useAuth`/`useUserData`, `useGameSession`(높음, 서로 얽혀 있음)

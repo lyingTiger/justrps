@@ -48,13 +48,14 @@ export default function AuthScreen({
           <input type="password" placeholder={t('main', 'password_placeholder')} value={password} onChange={(e) => setPassword(e.target.value)}
           className="w-full h-12 bg-zinc-900 border border-zinc-800 rounded-lg px-4 text-white outline-none font-bold " required />
 
-          {/* 추천인 입력창 (회원가입 시) */}
+          {/* 추천 코드 입력창 (회원가입 시) */}
           {isSignUpMode && (
             <input
               type="text"
-              placeholder={lang === 'ko' ? "추천인 닉네임 (선택)" : "Referrer Nickname (Optional)"}
+              placeholder={lang === 'ko' ? "추천 코드 (선택)" : "Referral Code (Optional)"}
               value={referrerName}
-              onChange={(e) => setReferrerName(e.target.value)}
+              maxLength={6}
+              onChange={(e) => setReferrerName(e.target.value.toUpperCase())}
               className="w-full h-12 bg-zinc-900 border border-zinc-800 rounded-lg px-4 text-[#FFcc33] outline-none font-bold placeholder:text-zinc-600 focus:border-[#FF9900]/50 transition-all"
             />
           )}

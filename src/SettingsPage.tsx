@@ -15,6 +15,7 @@ interface SettingsPageProps {
   onLangChange: (lang: 'en' | 'ko') => void;
   onChangePassword: () => void; // 💉 추가
   onDeleteAccount: () => void;
+  referralCode: string;
   t: (key: any) => string;
 }
 
@@ -30,8 +31,14 @@ export default function SettingsPage({
   playClickSound, 
   currentLang, onLangChange, t,
   onChangePassword,
-  onDeleteAccount
+  onDeleteAccount,
+  referralCode
 }: SettingsPageProps) {
+    const [copied, setCopied] = React.useState(false);
+    const copyCode = async () => {
+      playClickSound();
+      try { await navigator.clipboard.writeText(referralCode); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
+    };
     return (
       <div className="w-full max-w-[340px] flex flex-col items-center mt-6 px-4 animate-in fade-in duration-300">
 
@@ -78,6 +85,23 @@ export default function SettingsPage({
               {t('save_changes') || 'Save Changes'}
             </button>
           </div>
+
+          {/* 내 추천 코드 섹션 */}
+          {referralCode && (
+            <div className="space-y-3 pt-4 mt-4 border-t border-zinc-800/50">
+              <p className="text-[10px] font-black text-zinc-500 uppercase ml-1 tracking-widest">{currentLang === 'ko' ? '내 추천 코드' : 'My Referral Code'}</p>
+              <div className="flex gap-2">
+                <div className="flex-1 h-12 bg-black border border-zinc-800 rounded-2xl px-4 flex items-center text-[#FFcc33] font-mono font-black tracking-[0.3em]">{referralCode}</div>
+                <button
+                  onClick={copyCode}
+                  className="w-20 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 text-white font-bold text-xs uppercase hover:bg-[#FF9900] hover:text-black active:scale-95 transition-all"
+                >
+                  {copied ? (currentLang === 'ko' ? '복사됨' : 'Copied') : (currentLang === 'ko' ? '복사' : 'Copy')}
+                </button>
+              </div>
+              <p className="text-[10px] text-zinc-500 ml-1">{currentLang === 'ko' ? '친구가 가입할 때 이 코드를 넣으면 둘 다 보상을 받아요.' : 'When a friend signs up with this code, you both get a bonus.'}</p>
+            </div>
+          )}
 
           {/* 볼륨 조절 섹션 */}
           <div className="space-y-4 pt-4 border-t border-zinc-800/50">

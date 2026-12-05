@@ -15,6 +15,7 @@ export function useSound() {
   const tockBufferRef = useRef<AudioBuffer | null>(null);    // 정답 (tock.mp3)
   const whickBufferRef = useRef<AudioBuffer | null>(null);   // 라운드 클리어 (whick.mp3)
   const beepBufferRef = useRef<AudioBuffer | null>(null);    // 게임오버 (beepbeep.mp3)
+  const iceBufferRef = useRef<AudioBuffer | null>(null);     // 멀티 얼음(스톱) 효과 (ice.wav)
 
   // 오디오 컨텍스트 준비 및 파일 사전 로드
   useEffect(() => {
@@ -22,12 +23,13 @@ export function useSound() {
       const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
       audioCtxRef.current = new AudioContextClass();
       try {
-        const [clickRes, startRes, tockRes, whickRes, beepRes] = await Promise.all([
+        const [clickRes, startRes, tockRes, whickRes, beepRes, iceRes] = await Promise.all([
           fetch('/sound/mouseClick.mp3'),
           fetch('/sound/startSound.mp3'),
           fetch('/sound/tock.mp3'),
           fetch('/sound/whick.mp3'),
-          fetch('/sound/beepbeep.mp3')
+          fetch('/sound/beepbeep.mp3'),
+          fetch('/sound/ice.wav')
         ]);
 
         const buffers = await Promise.all([
@@ -35,7 +37,8 @@ export function useSound() {
           startRes.arrayBuffer(),
           tockRes.arrayBuffer(),
           whickRes.arrayBuffer(),
-          beepRes.arrayBuffer()
+          beepRes.arrayBuffer(),
+          iceRes.arrayBuffer()
         ]);
 
         clickBufferRef.current = await audioCtxRef.current.decodeAudioData(buffers[0]);
@@ -43,6 +46,7 @@ export function useSound() {
         tockBufferRef.current = await audioCtxRef.current.decodeAudioData(buffers[2]);
         whickBufferRef.current = await audioCtxRef.current.decodeAudioData(buffers[3]);
         beepBufferRef.current = await audioCtxRef.current.decodeAudioData(buffers[4]);
+        iceBufferRef.current = await audioCtxRef.current.decodeAudioData(buffers[5]);
       } catch (e) {
         console.error("Audio Load Error:", e);
       }
@@ -69,17 +73,7 @@ export function useSound() {
   const playWhickSound = () => playSound(whickBufferRef.current);
   const playBeepSound = () => playSound(beepBufferRef.current);
 
-  // 멀티 얼음(스톱) 효과음
-  // ⚠️ '/sounds/' 폴더는 없어서(실제 폴더는 public/sound) 지금은 재생되지 않음 — 기존 동작 그대로 유지
-  const playIceSound = () => {
-    try {
-      const audio = new Audio('/sounds/beepbeep.mp3');
-      audio.volume = 0.5;
-      audio.play().catch(e => console.log("사운드 재생 차단됨:", e));
-    } catch (e) {
-      console.error("사운드 파일 로드 실패:", e);
-    }
-  };
+  const playIceSound = () => playSound(iceBufferRef.current); // 멀티 얼음(스톱) 효과음
 
   return {
     volume, setVolume, isMuted, setIsMuted,

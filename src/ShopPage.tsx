@@ -6,7 +6,7 @@ import type { RemoteConfigs } from './types';
 interface ShopPageProps {
   userCoins: number;
   userItems: { stop: number; switch: number; color: number; heal: number };
-  onPurchaseItem: (type: string, amount: number) => Promise<void>;
+  onItemsUpdated: (items: { stop: number; switch: number; color: number; heal: number }) => void;
   onBack: () => void;
   currentUserId: string | null;
   onUpdateCoins: (newAmount: number) => void;
@@ -20,7 +20,7 @@ interface ShopPageProps {
 export default function ShopPage({ 
   userCoins, 
   userItems, 
-  onPurchaseItem, 
+  onItemsUpdated, 
   onBack, 
   currentUserId,
   onUpdateCoins,
@@ -81,19 +81,25 @@ export default function ShopPage({
 
   const handleAdReward = async () => {
     if (!currentUserId) return;
-    await supabase.from('profiles').update({ last_ad_watched_at: new Date().toISOString() }).eq('id', currentUserId);
+
+    // 보상 지급과 쿨타임 확인은 서버 함수 claim_ad_reward에서 처리
+    const { data, error } = await supabase.rpc('claim_ad_reward', { p_type: adType });
+    if (error || !data?.ok) {
+      if (error) console.error("광고 보상 실패:", error);
+      if (data?.reason === 'cooldown') setAdCooldown(data.wait_sec);
+      setRewardPopup({ isOpen: true, title: "WAIT!", desc: data?.reason === 'cooldown' ? `TRY AGAIN IN ${data.wait_sec}s.` : "PLEASE TRY AGAIN.", icon: "/images/coin.png" });
+      return;
+    }
     setAdCooldown(configs.shop_ad_cooldown_sec);
+    onUpdateCoins(data.coins);
 
     if (adType === 'coins') {
         const bonus = configs.shop_ad_reward_coins;
-        await supabase.rpc('add_coins_batch', { row_id: currentUserId, amount: bonus });
-        onUpdateCoins(userCoins + bonus);
         setRewardPopup({ isOpen: true, title: `+${bonus.toLocaleString()} COINS!`, desc: "ADDED TO YOUR WALLET.", icon: "/images/coin.png" });
     } else if (adType === 'remove_ads') {
-        const duration = configs.shop_ad_free_hours * 60 * 60 * 1000;
-        const newAdFreeUntil = new Date(Date.now() + duration).toISOString();
-        await supabase.from('profiles').update({ ad_free_until: newAdFreeUntil }).eq('id', currentUserId);
-        setAdFreeTimeLeft(configs.shop_ad_free_hours * 60 * 60); 
+        if (data.ad_free_until) {
+          setAdFreeTimeLeft(Math.max(0, Math.floor((new Date(data.ad_free_until).getTime() - Date.now()) / 1000)));
+        }
         setRewardPopup({ 
           isOpen: true, 
           title: `${configs.shop_ad_free_hours} Hours AD-FREE!`, 
@@ -101,8 +107,8 @@ export default function ShopPage({
           icon: "/images/icon_noAd.png" 
         });
     } else {
-        // 🎁 아이템 보상 파트
-        await onPurchaseItem(adType, configs.shop_ad_reward_items);
+        // 🎁 아이템 보상 파트 (서버에서 지급된 수량으로 화면 갱신)
+        onItemsUpdated({ stop: data.item_stop, switch: data.item_switch, color: data.item_color, heal: data.item_heal });
         
         // 💉 [수술 포인트] adType에 따른 정확한 파일명 매핑
         // adType이 'color'여도 이미지는 'itemColor.png'를 보여줘야 함

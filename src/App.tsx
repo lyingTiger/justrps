@@ -83,7 +83,8 @@ export default function App() {
   const [loadCount, setLoadCount] = useState(0);
 
   // 💉 추천인 입력값 저장을 위한 상태 
-const [referrerName, setReferrerName] = useState('');
+const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력하는 추천 코드
+  const [myReferralCode, setMyReferralCode] = useState('');
 
 
   // 비밀번호 변경 핸들러
@@ -124,11 +125,13 @@ const [referrerName, setReferrerName] = useState('');
       onConfirm: async () => {
         if (!currentUserId) return;
         
-        // 💉 외과적 데이터 삭제: 프로필 데이터 먼저 삭제
-        await supabase.from('profiles').delete().eq('id', currentUserId);
-        
-        // 실제 Auth 계정 삭제는 보안상 Edge Function을 권장하지만, 
-        // 여기서는 우선 로그아웃 후 초기화 처리로 진행합니다.
+        // 서버 함수가 계정과 모든 기록을 삭제 (방 나가기 포함)
+        const { error } = await supabase.rpc('delete_my_account');
+        if (error) {
+          console.error("회원 탈퇴 실패:", error);
+          setMsgPopup({ isOpen: true, title: "ERROR", desc: lang === 'ko' ? "탈퇴에 실패했습니다.\n잠시 후 다시 시도해 주세요." : "Failed to delete account." });
+          return;
+        }
         await supabase.auth.signOut();
         window.location.reload(); 
       }
@@ -253,21 +256,15 @@ const [referrerName, setReferrerName] = useState('');
     if (sessionCoins <= 0 && !hasItemRewards) return;
 
     try {
-      // 코인 저장 (기존 RPC 유지)
-      if (sessionCoins > 0) {
-        await supabase.rpc('increment_coin', { amount: sessionCoins });
-      }
-
-      // 아이템 저장 (1단계에서 만든 RPC 호출)
-      if (hasItemRewards) {
-        await supabase.rpc('update_user_items', {
-          target_user_id: currentUserId,
-          stop_inc: sessionItems.stop,
-          switch_inc: sessionItems.switch,
-          color_inc: sessionItems.color,
-          heal_inc: sessionItems.heal
-        });
-      }
+      // 코인·아이템 저장 (서버 함수가 한 번에 저장할 수 있는 양을 제한)
+      const { error } = await supabase.rpc('save_session_rewards', {
+        p_coins: sessionCoins,
+        p_stop: sessionItems.stop,
+        p_switch: sessionItems.switch,
+        p_color: sessionItems.color,
+        p_heal: sessionItems.heal
+      });
+      if (error) throw error;
       
       console.log(`✅ 보상 저장 완료: 코인 ${sessionCoins}, 아이템 저장됨`);
       
@@ -382,44 +379,41 @@ const [referrerName, setReferrerName] = useState('');
       
       // 🎁 [A] 신규 가입자: 프로필 생성 및 '가입 선물' 지급
       if (!profile && !error) {
-        const { data: { session } } = await supabase.auth.getSession();
-        const rawName = session?.user?.user_metadata?.full_name || 'Player';
-        const googleName = rawName.substring(0, 15);
-
-        const { data: newProfile, error: insertError } = await supabase.from('profiles').insert({ 
-          id: userId, 
-          display_name: googleName, 
-          coins: configs.init_signup_coins, 
-          item_stop: configs.init_signup_item_count, 
-          item_switch: configs.init_signup_item_count,
-          item_color: configs.init_signup_item_count,
-          item_heal: configs.init_signup_item_count,
-          // 💉 중요: 가입 날짜를 '과거'나 '공백'으로 넣어야 바로 아래 일일 보상 로직이 작동합니다.
-          last_login_date: '1900-01-01' 
-        }).select().single();
-
-        if (!insertError && newProfile) {
-          profile = newProfile;
-          
-          // ✨ 가입 축하 팝업 (가입 선물 내용 명시)
-          setMsgPopup({
-            isOpen: true,
-            title: lang === 'ko' ? "환영합니다!" : "WELCOME!",
-            desc: lang === 'ko' 
-              ? `가입 선물\n+300코인\n공격 아이템 3세트` 
-              : `Signup Gift\n+300 Coins\nattack item 3 sets`,
-          });
-        }
+        // 보통은 가입 시 DB 트리거(handle_new_user)가 가입 선물과 함께 만들어 둠. 없을 때만 서버에서 생성
+        await supabase.rpc('ensure_profile');
+        ({ data: profile, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle());
       }
 
       if (error || !profile) return;
+
+      // 🤝 [추천 보상] 가입 때 추천 코드를 넣었다면 메일 인증 후 첫 로그인에서 서버가 지급
+      let referralShown = false;
+      if (profile.pending_referral_code && !profile.referred_by) {
+        const { data: ref } = await supabase.rpc('claim_referral');
+        if (ref?.ok) {
+          referralShown = true;
+          setMsgPopup({
+            isOpen: true,
+            title: lang === 'ko' ? "추천 보상 증정" : "REFERRAL BONUS",
+            desc: lang === 'ko'
+              ? `+${ref.coins}코인\n아이템 ${ref.items}세트`
+              : `+${ref.coins} Coins\nItem ${ref.items} Sets`,
+            onConfirm: async () => {
+              setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+              await fetchUserData(userId); // 일일 보상 확인은 이어서
+            }
+          });
+          ({ data: profile } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle());
+          if (!profile) return;
+        }
+      }
 
       // 📅 [B] 일일 보상 체크 (기존 로직 유지하되 신규 가입자도 포함됨)
       const today = new Date().toISOString().split('T')[0];
       const lastLogin = profile.last_login_date;
 
       // 가입 날짜가 1900-01-01이므로, 신규 가입자도 무조건 이 조건문을 통과하게 됩니다.
-      if (!hasCheckedDailyRef.current && lastLogin !== today) {
+      if (!referralShown && !hasCheckedDailyRef.current && lastLogin !== today) {
         hasCheckedDailyRef.current = true;
 
         setMsgPopup({
@@ -427,17 +421,9 @@ const [referrerName, setReferrerName] = useState('');
           title: lang === 'ko' ? "일일 접속 보상" : "DAILY GIFT",
           desc: lang === 'ko' ? "공격 아이템 1세트" : "Attack Item Set",
           onConfirm: async () => {
-            // 일일 보상: 아이템 +1씩 추가
-            await supabase.rpc('update_user_items', {
-              target_user_id: userId,
-              stop_inc: configs.daily_gift_item_count, 
-              switch_inc: configs.daily_gift_item_count,
-              color_inc: configs.daily_gift_item_count,
-              heal_inc: 0
-            });
-
-            // 오늘 날짜로 갱신하여 중복 수령 방지
-            await supabase.from('profiles').update({ last_login_date: today }).eq('id', userId);
+            // 일일 보상: 서버에서 하루 1번만 지급 (날짜 갱신 포함)
+            const { error: giftError } = await supabase.rpc('claim_daily_gift');
+            if (giftError) console.error("일일 보상 실패:", giftError);
             
             // 최종 데이터 새로고침
             await fetchUserData(userId);
@@ -451,6 +437,7 @@ const [referrerName, setReferrerName] = useState('');
       const newName = profile.display_name || 'Player';
       const newCoins = profile.coins || 0;
       setUserNickname(newName);
+      setMyReferralCode(profile.referral_code || '');
       setUserCoins(newCoins);
       setLoadCount(profile.load_count || 0);
       setAdFreeUntil(profile.ad_free_until);
@@ -778,65 +765,31 @@ const [referrerName, setReferrerName] = useState('');
     try {
       if (isSignUpMode) {
 
-        // 💉 [보안 수술] 셀프 추천 방지 로직 (trim으로 공백 제거 후 비교)
-        if (referrerName.trim() === username.trim()) {
-          setMsgPopup({
-            isOpen: true,
-            title: "NOTICE",
-            desc: lang === 'ko' 
-              ? "본인은 추천할 수 없습니다." 
-              : "You cannot refer yourself."
-          });
-          setLoading(false);
-          return; // 로직 중단
-        }
-
         const { data, error } = await supabase.auth.signUp({ 
           email, 
           password, 
-          options: { data: { display_name: username } } 
+          // 추천 코드는 계정 정보에 보관 → 메일 인증 후 첫 로그인 때 서버(claim_referral)가 보상 지급
+          options: { data: { display_name: username, referral_code: referrerName.trim().toUpperCase() || undefined } } 
         });
 
         if (error) throw error;
 
         if (data.user) {
-          // 1. 기본 프로필 생성
-          await supabase.from('profiles').insert({ id: data.user.id, display_name: username, coins: 0 });
+          // 1. 기본 프로필은 DB 트리거(handle_new_user)가 가입 선물과 함께 생성
 
-          // 2. 💉 추천인 보상 로직 실행
-          if (referrerName.trim()) {
-            const { data: refResult } = await supabase.rpc('handle_referral_bonus', {
-              new_user_id: data.user.id,
-              referrer_nick: referrerName.trim(),
-              bonus_coins: 500,
-              bonus_items: 5
-            });
-
-            if (refResult === 'SUCCESS') {
-              // 3. 💉 성공 시 게임 내 알림창 (요청하신 내용 적용)
-              setMsgPopup({
-                isOpen: true,
-                title: lang === 'ko' ? "추천 보상 증정" : "REFERRAL BONUS",
-                desc: lang === 'ko' 
-                  ? `추천인 & ${username}\n+500코인 + 아이템 5세트`
-                  : `Referral & ${username}\n+500 Coins + Item 5 Sets`
-              });
-            }
-          } else {
-            // 추천인 없을 때 기존 환영 메시지
-            setMsgPopup({ isOpen: true, title: "WELCOME", desc: t('popup', 'msg_signin_to_start') });
-          }
+          setMsgPopup({
+            isOpen: true,
+            title: "WELCOME",
+            desc: referrerName.trim()
+              ? (lang === 'ko' ? "메일 인증 후 로그인하면\n추천 보상이 지급됩니다." : "Verify your email and sign in\nto get the referral bonus.")
+              : t('popup', 'msg_signin_to_start')
+          });
         }
         setIsSignUpMode(false); 
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
-        if (data.user) {
-          const { data: profile } = await supabase.from('profiles').select('id').eq('id', data.user.id).maybeSingle();
-          if (!profile) {
-            await supabase.from('profiles').insert({ id: data.user.id, display_name: 'Player', coins: 0 });
-          }
-        }
+        // 프로필이 없으면 fetchUserData에서 서버 함수 ensure_profile로 생성
       }
     } catch (err: any) {
       // 💉 에러 메시지에 따른 분기 처리
@@ -1066,14 +1019,12 @@ const [referrerName, setReferrerName] = useState('');
     setShowResultModal(true); 
     if (!currentUserId) return;
     try {
-      // 1. 신기록 체크 및 업데이트 로직
-      const { data: record, error: fetchError } = await supabase.from('mode_records').select('*').eq('user_id', currentUserId).eq('mode', selectedOption).maybeSingle();
-      if (fetchError) throw fetchError;
-      const isNewRecord = !record || finalRound > record.best_round || (finalRound === record.best_round && entryTime < record.best_time);
-      if (isNewRecord) {
-        setResultData(prev => ({ ...prev, isNewRecord: true }));
-        await supabase.from('mode_records').upsert({ user_id: currentUserId, mode: selectedOption, best_round: finalRound, best_time: entryTime, updated_at: new Date().toISOString() }, { onConflict: 'user_id, mode' });
-      }
+      // 1. 신기록이면 저장 (서버 함수가 더 좋은 기록일 때만 저장하고 true 반환)
+      const { data: isNewRecord, error: recordError } = await supabase.rpc('update_best_score', {
+        new_round: finalRound, new_time: entryTime, target_mode: selectedOption
+      });
+      if (recordError) throw recordError;
+      if (isNewRecord) setResultData(prev => ({ ...prev, isNewRecord: true }));
 
       // 2. 게임 로그 기록
       await supabase.from('game_logs').insert({ user_id: currentUserId, mode: selectedOption, reached_round: finalRound, play_time: entryTime });
@@ -1120,8 +1071,14 @@ const [referrerName, setReferrerName] = useState('');
         title: t('popup', 'msg_continue_title'),
         desc: "-100",
         onConfirm: async () => {
-          await supabase.rpc('add_coins_batch', { row_id: currentUserId, amount: -100 });
-          setUserCoins(prev => prev - 100);
+          const { data: spent, error: spendError } = await supabase.rpc('spend_coins', { p_reason: 'play_from_best' });
+          if (spendError || !spent?.ok) {
+            if (spendError) console.error(spendError);
+            fetchUserData(currentUserId);
+            setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+            return;
+          }
+          setUserCoins(spent.coins);
           setRound(bestRound);
           resetGameSession(bestTime);
           setView('battle');
@@ -1150,19 +1107,11 @@ const [referrerName, setReferrerName] = useState('');
     if (!currentUserId) return;
 
     try {
-      // 1. game_saves 테이블에 현재 기록 저장 (덮어쓰기)
-      const { error: saveError } = await supabase.from('game_saves').upsert({
-        user_id: currentUserId,
-        mode: gameMode,
-        round: gameRound,
-        entry_time: gameTime,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'user_id' });
-
+      // 1. 현재 기록 저장(덮어쓰기) + 불러오기 비용 카운트 리셋 (서버 함수)
+      const { error: saveError } = await supabase.rpc('save_game', {
+        p_mode: gameMode, p_round: gameRound, p_time: gameTime
+      });
       if (saveError) throw saveError;
-
-      // 2. ✨ [핵심 로직] 이어하기 비용 카운트 리셋 (유저님의 기획 반영)
-      await supabase.from('profiles').update({ load_count: 0 }).eq('id', currentUserId);
 
       // 3. 성공 알림 및 데이터 갱신
       fetchUserData(currentUserId);
@@ -1246,14 +1195,15 @@ const [referrerName, setReferrerName] = useState('');
 
 
       onConfirm: async () => {
-        // 코인 차감 및 카운트 증가
-        if (cost > 0) {
-          await supabase.rpc('add_coins_batch', { row_id: currentUserId, amount: -cost });
-          setUserCoins(prev => prev - cost);
+        // 코인 차감 및 카운트 증가 (비용은 서버에서 다시 계산)
+        const { data: spent, error: spendError } = await supabase.rpc('spend_coins', { p_reason: 'load_save' });
+        if (spendError || !spent?.ok) {
+          if (spendError) console.error(spendError);
+          fetchUserData(currentUserId);
+          setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+          return;
         }
-        
-        // DB 카운트 업데이트
-        await supabase.from('profiles').update({ load_count: loadCount + 1 }).eq('id', currentUserId);
+        setUserCoins(spent.coins);
         
         // 게임 세팅 및 시작
         setSelectedOption(save.mode);
@@ -1379,6 +1329,7 @@ const [referrerName, setReferrerName] = useState('');
             t={(key: string) => t('settings', key)} 
             onChangePassword={handleChangePassword} 
             onDeleteAccount={handleDeleteAccount}   
+            referralCode={myReferralCode}
           />
         )}
 
@@ -1618,40 +1569,8 @@ const [referrerName, setReferrerName] = useState('');
               setUserCoins(newAmount); 
               localStorage.setItem('cached_coins', newAmount.toString()); 
             }}
-            // ✨ [신규] 아이템 구매 처리 함수
-            onPurchaseItem={async (type, amount) => {
-              if (!currentUserId) return;
-
-              // 1. 💉 [UI 선반영] DB 통신 전 UI 숫자를 먼저 올립니다 (사용자 경험 향상)
-              setUserItems(prev => ({
-                ...prev,
-                [type]: prev[type as keyof UserItems] + amount
-              }));
-
-              try {
-                // DB의 아이템 수량 업데이트 (우리가 만든 RPC 호출)
-                const { error } = await supabase.rpc('update_user_items', {
-                  target_user_id: currentUserId,
-                  stop_inc: (type === 'all' || type === 'stop') ? amount : 0,
-                  switch_inc: (type === 'all' || type === 'switch') ? amount : 0,
-                  color_inc: (type === 'all' || type === 'color') ? amount : 0,
-                  heal_inc: (type === 'all' || type === 'heal') ? amount : 0
-                });
-
-                if (error) throw error;
-
-                // 구매 후 최신 유저 데이터 다시 불러오기
-                await fetchUserData(currentUserId);
-                
-                // 팝업창보다는 게임 내 알림 시스템이 있다면 그것을 사용하는 것이 좋지만, 
-                // 우선은 동작 확인을 위해 간단한 안내를 띄웁니다.
-                console.log(`🎁 ${type} 아이템 ${amount}개 구매 완료!`);
-              } catch (e) {
-                console.error("구매 처리 중 오류:", e);
-                // 에러 발생 시 원래대로 롤백 (선택 사항)
-                fetchUserData(currentUserId);
-              }
-            }}
+            // 광고 보상 아이템 (DB 지급은 서버 함수 claim_ad_reward가 처리)
+            onItemsUpdated={(items) => setUserItems(items)}
           />
         }
 
@@ -1703,12 +1622,17 @@ const [referrerName, setReferrerName] = useState('');
         playClickSound={playClickSound}
         onSaveRewards={saveSessionRewards} 
         
-        onContinue={() => { 
-          if(userCoins >= CONTINUE_COST) { 
-            setUserCoins(c => c - CONTINUE_COST); 
-            setContinueCount(prev => prev - 1); 
-            setShowResultModal(false); 
-          } 
+        onContinue={async () => { 
+          if (userCoins < CONTINUE_COST || !currentUserId) return;
+          const { data: spent, error: spendError } = await supabase.rpc('spend_coins', { p_reason: 'continue' });
+          if (spendError || !spent?.ok) {
+            if (spendError) console.error(spendError);
+            fetchUserData(currentUserId);
+            return;
+          }
+          setUserCoins(spent.coins); 
+          setContinueCount(prev => prev - 1); 
+          setShowResultModal(false); 
         }} 
         onRetry={() => { 
           setShowResultModal(false); 

@@ -814,27 +814,11 @@ export default function MultiGameEngine({
           {
                console.log("혼자 플레이했으므로 싱글 랭킹 갱신 시도...");
              
-             // 내 최고 기록 확인
-             const { data: record } = await supabase
-                .from('mode_records')
-                .select('*')
-                .eq('user_id', currentUserId)
-                .eq('mode', mode)
-                .maybeSingle();
-             
-             // 신기록이면 갱신 (싱글플레이 로직과 동일)
-             const isNewRecord = !record || finalRound > record.best_round || (finalRound === record.best_round && time < record.best_time);
-
-             if (isNewRecord) {
-                 await supabase.from('mode_records').upsert({ 
-                    user_id: currentUserId, 
-                    mode: mode, 
-                    best_round: finalRound, 
-                    best_time: time, 
-                    updated_at: new Date().toISOString() 
-                 }, { onConflict: 'user_id, mode' });
-                 console.log("🎉 멀티 연습게임으로 싱글 랭킹 갱신 완료!");
-             }
+             // 더 좋은 기록일 때만 서버 함수가 저장 (싱글플레이와 동일)
+             const { data: isNewRecord } = await supabase.rpc('update_best_score', {
+                new_round: finalRound, new_time: time, target_mode: mode
+             });
+             if (isNewRecord) console.log("🎉 멀티 연습게임으로 싱글 랭킹 갱신 완료!");
           } else {
               console.log(`🎮 멀티플레이 종료 (참가자: ${participants.length}명). 공격/수비 전적을 정산합니다.`);
           }
