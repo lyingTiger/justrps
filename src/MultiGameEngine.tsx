@@ -421,15 +421,12 @@ export default function MultiGameEngine({
             if (isStillGone) {
               console.log(`🧼 유저 ${p.user_id}가 확실히 떠났습니다. 데이터 정리 중...`);
               
-              await supabase.from('room_participants')
-                .update({ 
-                  is_dead: true, 
-                  is_cleared: false, 
-                  current_round: 1, 
-                  play_time: 0 
-                })
-                .eq('room_id', roomId)
-                .eq('user_id', p.user_id);
+              // 방장만 쓸 수 있는 서버 함수로 탈락 처리 (is_dead, 라운드·시간 리셋)
+              const { error } = await supabase.rpc('mark_player_left', {
+                p_room_id: roomId,
+                p_user_id: p.user_id
+              });
+              if (error) console.error("🧼 이탈 유저 정리 실패:", error);
             } else {
               console.log(`♻️ 유저 ${p.user_id}가 즉시 복귀했습니다. 청소를 취소합니다.`);
             }
