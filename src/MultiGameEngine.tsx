@@ -311,6 +311,7 @@ export default function MultiGameEngine({
 
   // 방에 혼자 시작한 연습 게임: 서버 세션 시드로 문제를 만들고 입력을 기록 → 탈락 때 서버가 판정해서 혼자 하기 랭킹에 반영
   const practiceRef = useRef<{ id: string; seed: string; diffOffset: number } | null>(null);
+  const practiceStartingRef = useRef(false); // 초기화가 여러 번 돌아도 연습 세션은 한 번만 시작
   const practiceEventsRef = useRef<RoundEvent[]>([]);
 
 
@@ -572,7 +573,8 @@ export default function MultiGameEngine({
                     if (me.is_dead) setIsEliminated(true);
                     else {
                       // 처음부터 혼자 시작하는 판이면 연습 게임 검증 세션 시작
-                      if (savedRound === 1) {
+                      if (savedRound === 1 && !practiceStartingRef.current) {
+                        practiceStartingRef.current = true;
                         const { count } = await supabase.from('room_participants')
                           .select('user_id', { count: 'exact', head: true }).eq('room_id', roomId);
                         if (count === 1) {
