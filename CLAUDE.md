@@ -64,11 +64,11 @@ npm run dev        # http://localhost:5173
 - **보안 1단계**: 남의 코인·아이템을 바꿀 수 있던 함수에 본인 확인 추가, `anon` 실행 권한 회수, 아이템 공격과 이탈 처리를 서버 함수로 옮기고 넓은 수정 정책 삭제 (마이그레이션 `secure_coin_item_rpcs_and_add_use_item`, `add_mark_player_left`, `drop_broad_room_participants_update_policy`). 혼자 남았을 때 힐이 차감되지 않던 버그도 수정
 
 - **보안 2단계 (서버 함수 전환)**: 코인·아이템·기록 변경을 서버 함수로 옮김. 가입 선물이 지급되지 않던 문제, 이어하기 코인이 DB에서 차감되지 않던 문제, `update_best_score` 충돌 에러, `game_logs`에 남의 id로 기록 가능하던 문제 수정
+- **가입 선물 소급 지급**: 2026-12-05 이전 가입자 18명 전원에게 300코인 + 아이템 3세트 지급 (예전에 받은 사람은 중복)
 - **추천인 보상 재구현** (추천 코드 방식), **회원 탈퇴 동작하게 수정**, **얼음 효과음** `public/sound/ice.wav` 추가 (`useSound`의 `playIceSound`, 음소거·볼륨 적용)
 
 ## 알려진 문제
 - **보안 2단계 마무리 남음**: 클라이언트는 서버 함수로 바꿨지만, `profiles`의 직접 UPDATE/INSERT 권한과 `mode_records` 직접 쓰기, 예전 함수(`add_coins_batch`, `update_user_items`, `increment_coin`)는 아직 열려 있음. 새 코드 배포 후 닫을 것 (`profiles`는 `display_name`, `last_selected_option`, `last_is_item_mode`, `updated_at`만 허용). 게임 진행이 클라이언트라 점수 조작은 완전히 막을 수 없음
-- 기존 가입자 중 가입 선물(300코인 등)을 못 받은 계정이 있음 (2026-12-05 이전 트리거가 코인 0으로 생성)
 
 ## 다음 할 일
 - [ ] (선택) 나머지 상태·로직을 훅으로 나누기: `useRoomParticipants`(중간), `useAuth`/`useUserData`, `useGameSession`(높음, 서로 얽혀 있음)
