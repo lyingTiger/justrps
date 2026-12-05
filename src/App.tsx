@@ -23,7 +23,7 @@ import { useRemoteConfigs } from './hooks/useRemoteConfigs';
 import { useLanguage } from './hooks/useLanguage';
 import { useSound } from './hooks/useSound';
 import { useVersionCheck } from './hooks/useVersionCheck';
-import { rollRoundItem, type RoundEvent } from './utils/gameSeed';
+import { rollRoundItem, type RoundEvent, type MultiSession } from './utils/gameSeed';
 
 interface UserItems {
   stop: number;
@@ -135,7 +135,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
           setMsgPopup({ isOpen: true, title: "ERROR", desc: lang === 'ko' ? "탈퇴에 실패했습니다.\n잠시 후 다시 시도해 주세요." : "Failed to delete account." });
           return;
         }
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
         window.location.reload(); 
       }
     });
@@ -278,30 +278,28 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       return;
     }
 
-    // 코인이나 아이템 중 하나라도 획득한 게 있을 때만 실행
-    const hasItemRewards = Object.values(sessionItems).some(v => v > 0);
-    if (sessionCoins <= 0 && !hasItemRewards) return;
-
-    try {
-      // 코인·아이템 저장 (서버 함수가 한 번에 저장할 수 있는 양을 제한)
-      const { error } = await supabase.rpc('save_session_rewards', {
-        p_coins: sessionCoins,
-        p_stop: sessionItems.stop,
-        p_switch: sessionItems.switch,
-        p_color: sessionItems.color,
-        p_heal: sessionItems.heal
+    // 멀티: 서버가 이번 판 입력 기록을 다시 판정해서 코인·아이템 지급 (하루 상한 적용)
+    const ms = multiSessionRef.current;
+    multiSessionRef.current = null;
+    if (ms) {
+      const { data, error } = await supabase.rpc('sync_game_session', {
+        p_id: ms.id, p_events: ms.events, p_action: 'finish'
       });
-      if (error) throw error;
-      
-      console.log(`✅ 보상 저장 완료: 코인 ${sessionCoins}, 아이템 저장됨`);
-      
-      // UI 및 상태 갱신
-      if (currentUserId) fetchUserData(currentUserId); 
-      setSessionCoins(0);
-      setSessionItems({ stop: 0, switch: 0, color: 0, heal: 0 }); // 💉 아이템 세션 초기화
-    } catch (e) {
-      console.error("보상 저장 중 오류 발생:", e);
+      if (error) console.error("보상 저장 실패:", error);
+      else if (!data?.ok) {
+        console.warn("멀티 기록 검증 실패:", data?.reason);
+        if (data?.reason !== 'finished') setMsgPopup({ isOpen: true, title: "NOTICE", desc: lang === 'ko' ? "기록을 확인할 수 없어\n보상이 지급되지 않았습니다." : "Could not verify this game.\nNo rewards were given." });
+      } else if (data.capped) {
+        setMsgPopup({ isOpen: true, title: "DAILY LIMIT", desc: lang === 'ko'
+          ? `오늘 게임 코인 한도(${configs.daily_coin_cap.toLocaleString()})에 도달해\n${data.coins_paid}코인만 지급되었습니다.`
+          : `Daily game coin limit (${configs.daily_coin_cap.toLocaleString()}) reached.\nOnly ${data.coins_paid} coins were added.` });
+      }
+      if (currentUserId) fetchUserData(currentUserId);
+    } else if (sessionCoins > 0) {
+      console.warn("서버 세션이 없는 판이라 보상이 지급되지 않습니다.");
     }
+    setSessionCoins(0);
+    setSessionItems({ stop: 0, switch: 0, color: 0, heal: 0 });
   };
 
   const [adFreeUntil, setAdFreeUntil] = useState<string | null>(null); 
@@ -312,6 +310,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   type SoloSession = { id: string | null; seed: string; diffOffset: number; itemRate: number; mode: string };
   const [soloSession, setSoloSession] = useState<SoloSession | null>(null);
   const soloSessionRef = useRef<SoloSession | null>(null);
+  // 멀티 게임 서버 세션 (MultiGameEngine이 채우고, 끝날 때 saveSessionRewards가 정산)
+  const multiSessionRef = useRef<MultiSession | null>(null);
   const soloEventsRef = useRef<RoundEvent[]>([]);
   const [pendingBestTime, setPendingBestTime] = useState(0);   
 
@@ -518,15 +518,6 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   };
 
 
-  // 💉 아이템 획득 확률 계산 함수 (2%)
-  const rollForItem = () => {
-    const isHit = Math.random() < configs.item_drop_rate;
-    if (!isHit) return null;
-
-    const itemTypes: (keyof UserItems)[] = ['stop', 'switch', 'color', 'heal'];
-    const randomIndex = Math.floor(Math.random() * itemTypes.length);
-    return itemTypes[randomIndex];
-  };
 
 
 
@@ -998,7 +989,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     localStorage.setItem('app_isMuted', savedMute);
     if (savedMode) localStorage.setItem('last_played_mode', savedMode);
 
-    supabase.auth.signOut().catch(err => console.warn(err));
+    supabase.auth.signOut({ scope: 'local' }).catch(err => console.warn(err)); // 이 기기만 로그아웃 (다른 기기는 유지)
     resetUserState();
     setTimeout(() => { window.location.reload(); }, 100);
   };
@@ -1530,6 +1521,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         {view === 'multiBattle' && currentRoomId && 
           <MultiGameEngine 
             roomId={currentRoomId} 
+            sessionRef={multiSessionRef}
             userNickname={userNickname} 
             sessionCoins={sessionCoins} 
             sessionItems={sessionItems}
@@ -1582,12 +1574,16 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
             onEarnCoin={() => setSessionCoins(prev => prev + 1)} // 💉 수정: 세션 코인만 증가
 
             // 💉 멀티플레이 라운드 클리어 시 아이템 주사위 굴리기
-            onRoundClear={() => {
-              const newItem = rollForItem(); // 2% 확률 계산 함수 (아까 만든 것)
-              if (newItem) {
-                setSessionItems(prev => ({ ...prev, [newItem]: prev[newItem] + 1 }));
-                console.log(`🎁 멀티플레이 아이템 획득: ${newItem}`);
-              }
+            onRoundClear={(next) => {
+              // 서버와 같은 시드 계산으로 아이템 추첨 (실제 지급은 끝날 때 서버가 판정)
+              const ms = multiSessionRef.current;
+              if (!ms) return;
+              rollRoundItem(ms.seed, next - 1, ms.itemRate).then(newItem => {
+                if (newItem) {
+                  setSessionItems(prev => ({ ...prev, [newItem]: prev[newItem] + 1 }));
+                  console.log(`🎁 멀티플레이 아이템 획득: ${newItem}`);
+                }
+              });
             }}
 
             onGameOver={(finalRound, totalTime) => { 

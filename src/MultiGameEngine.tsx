@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
 import MultiResultModal from './MultiResultModal'; 
-import { makeRound, type RoundEvent } from './utils/gameSeed';
+import { makeRound, type MultiSession } from './utils/gameSeed';
 
 interface MultiGameProps {
   roomId: string;
@@ -24,6 +24,7 @@ interface MultiGameProps {
   playIceSound: () => void;
   configs: any;
   t: (view: string, key: string) => string;
+  sessionRef: React.MutableRefObject<MultiSession | null>; // 서버 검증 세션 (App이 끝날 때 보상 정산에 사용)
 }
 
 
@@ -49,6 +50,7 @@ export default function MultiGameEngine({
   onBackToRoom,
   configs,
   t,
+  sessionRef,
 }: MultiGameProps) {
 
 
@@ -309,10 +311,10 @@ export default function MultiGameEngine({
   // 멀티플레이도 '라운드 진입 시간'을 기준으로 기록
   const roundEntryTimeRef = useRef(0);
 
-  // 방에 혼자 시작한 연습 게임: 서버 세션 시드로 문제를 만들고 입력을 기록 → 탈락 때 서버가 판정해서 혼자 하기 랭킹에 반영
-  const practiceRef = useRef<{ id: string; seed: string; diffOffset: number } | null>(null);
-  const practiceStartingRef = useRef(false); // 초기화가 여러 번 돌아도 연습 세션은 한 번만 시작
-  const practiceEventsRef = useRef<RoundEvent[]>([]);
+  // 서버 검증 세션: 서버 시드로 문제를 만들고 입력을 기록 → 끝날 때 서버가 다시 판정해서 보상 지급
+  // 방에 혼자 시작한 연습 게임은 탈락 때 혼자 하기 랭킹에도 반영
+  const sessionStartRef = useRef<Promise<void> | null>(null); // 초기화가 여러 번 돌아도 세션 시작은 한 번만
+  const practiceRecordedRef = useRef(false);
 
 
 
@@ -572,18 +574,24 @@ export default function MultiGameEngine({
 
                     if (me.is_dead) setIsEliminated(true);
                     else {
-                      // 처음부터 혼자 시작하는 판이면 연습 게임 검증 세션 시작
-                      if (savedRound === 1 && !practiceStartingRef.current) {
-                        practiceStartingRef.current = true;
-                        const { count } = await supabase.from('room_participants')
-                          .select('user_id', { count: 'exact', head: true }).eq('room_id', roomId);
-                        if (count === 1) {
-                          const { data: sess, error: sessError } = await supabase.rpc('start_game_session', { p_mode: safeMode, p_start: 'new' });
-                          if (!sessError && sess?.ok) {
-                            practiceRef.current = { id: sess.id, seed: sess.seed, diffOffset: sess.diff_offset };
-                            practiceEventsRef.current = [];
-                          } else console.warn("연습 게임 세션 시작 실패:", sessError || sess?.reason);
+                      // 처음부터 시작하는 판이면 서버 검증 세션 시작 (혼자면 연습 게임, 여럿이면 방 게임)
+                      if (savedRound === 1) {
+                        if (!sessionStartRef.current) {
+                          sessionStartRef.current = (async () => {
+                            sessionRef.current = null;
+                            const { count } = await supabase.from('room_participants')
+                              .select('user_id', { count: 'exact', head: true }).eq('room_id', roomId);
+                            const practice = count === 1;
+                            const { data: sess, error: sessError } = await supabase.rpc('start_game_session', practice
+                              ? { p_mode: safeMode, p_start: 'new' }
+                              : { p_mode: safeMode, p_start: 'multi', p_room_id: roomId });
+                            if (!sessError && sess?.ok) {
+                              sessionRef.current = { id: sess.id, seed: sess.seed, diffOffset: sess.diff_offset,
+                                itemRate: Number(sess.item_rate) || 0, practice, events: [] };
+                            } else console.warn("게임 세션 시작 실패 (이번 판은 보상 없음):", sessError || sess?.reason);
+                          })();
                         }
+                        await sessionStartRef.current;
                       }
                       startNewRound(savedRound, safeSeed, safeMode, true);
                     }
@@ -631,11 +639,15 @@ export default function MultiGameEngine({
     if (newRound === 1) roundEntryTimeRef.current = 0;
     else roundEntryTimeRef.current = playTime;
 
-    const practice = practiceRef.current;
-    if (practice) {
-      practiceEventsRef.current.push({ r: newRound, t: Math.round(roundEntryTimeRef.current * 100) / 100, a: [] });
+    const sess = sessionRef.current;
+    if (sess) {
+      const entry = Math.round(roundEntryTimeRef.current * 100) / 100;
+      const last = sess.events[sess.events.length - 1];
+      // 같은 라운드를 다시 시작하면(재초기화) 그 라운드 입력을 새로 기록
+      if (last && last.r === newRound) { last.t = entry; last.a = []; }
+      else sess.events.push({ r: newRound, t: entry, a: [] });
       setAiSelect([]);
-      makeRound(practice.seed, newRound, mode || 'WIN MODE', practice.diffOffset).then(({ hands, conditions }) => {
+      makeRound(sess.seed, newRound, mode || 'WIN MODE', sess.diffOffset).then(({ hands, conditions }) => {
         if (myRoundRef.current !== newRound) return;
         setAiSelect(hands);
         setTargetConditions(conditions);
@@ -722,10 +734,8 @@ export default function MultiGameEngine({
     if (isEliminated || isCleared || showResult) return;
     if (aiSelect.length === 0) return; // 문제 생성 전
     playClickSound();
-    if (practiceRef.current) {
-      const events = practiceEventsRef.current;
-      events[events.length - 1]?.a.push(idx);
-    }
+    const sess = sessionRef.current;
+    if (sess) sess.events[sess.events.length - 1]?.a.push(idx);
 
     let isRoundClear = false;
     let isCorrectAnswer = false; // ✨ 이 변수를 판정의 주인공으로 사용합니다.
@@ -857,11 +867,11 @@ export default function MultiGameEngine({
           });
 
           // 🔥 혼자 시작한 연습 게임이면 서버가 입력을 다시 판정해서 혼자 하기 랭킹에 반영
-          const practice = practiceRef.current;
-          if (practice) {
-             practiceRef.current = null;
+          const sess = sessionRef.current;
+          if (sess?.practice && !practiceRecordedRef.current) {
+             practiceRecordedRef.current = true;
              const { data, error } = await supabase.rpc('sync_game_session', {
-                p_id: practice.id, p_events: practiceEventsRef.current, p_action: 'record'
+                p_id: sess.id, p_events: sess.events, p_action: 'record'
              });
              if (error) console.error("연습 게임 기록 실패:", error);
              else if (!data?.ok) console.warn("연습 게임 기록 검증 실패:", data?.reason);

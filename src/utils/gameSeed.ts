@@ -39,3 +39,13 @@ export interface RoundEvent {
   t: number;
   a: number[];
 }
+
+// 멀티 게임 서버 세션 (방 게임은 방 시드, 방에 혼자면 연습 게임 시드)
+export interface MultiSession {
+  id: string;
+  seed: string;
+  diffOffset: number;
+  itemRate: number;
+  practice: boolean; // 혼자 연습 게임이면 탈락 때 혼자 하기 랭킹에도 반영
+  events: RoundEvent[];
+}

@@ -317,18 +317,10 @@ export default function WaitingRoom({ roomId, onLeave, onStartGame, t, onShowPop
         }
     }
 
-    const randomSeed = Math.floor(Math.random() * 10000); 
-
-    // 1. DB 업데이트: status는 playing으로, 선두 기록은 null로 확실히 초기화!
-    const { error } = await supabase.from('rooms')
-        .update({ 
-        status: 'playing',
-        round_clear_times: {},     // 기록지 초기화
-        first_cleared_at: null,    // 1등 시간 초기화
-        first_cleared_round: null,  // 1등 라운드 초기화
-        seed: Math.floor(Math.random() * 1000000) // 매판 새로운 시드
-      })
-      .eq('id', roomId);
+    // 서버가 이번 판 시드를 발급하고 방 상태를 playing으로 바꿈 (방장만 가능)
+    const { data: started, error: startError } = await supabase.rpc('start_multi_game', { p_room_id: roomId });
+    const error = startError || (started?.ok ? null : started?.reason);
+    if (error) console.error("게임 시작 실패:", error);
 
     if (!error) {
       if (channelRef.current) {
