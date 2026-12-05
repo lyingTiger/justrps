@@ -68,7 +68,7 @@ export default function MultiplayPage({
       onShowPopup(t('title_active_rooms'), t('msg_room_full'));
       return;
     }
-    if (room.password) {
+    if (room.has_password) {
       setSelectedRoom(room);
       setShowPassModal(true);
     } else {
@@ -79,15 +79,15 @@ export default function MultiplayPage({
   // ------------------------------------------------------------------
   // 💉 [데이터 업데이트] 참여 정보 기록
   // ------------------------------------------------------------------
-  const executeJoin = async (roomId: string) => {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-    const { error } = await supabase.from('room_participants').insert({ room_id: roomId, user_id: user.id });
-    if (!error) onJoin(roomId);
-    else {
-      // 💉 시스템 alert 대신 게임 내 팝업 사용
-      onShowPopup(t('btn_join'), t('msg_join_failed'));
-    }
+  // 입장은 서버가 비밀번호·인원·강퇴 여부를 확인한 뒤 처리 (성공하면 true)
+  const executeJoin = async (roomId: string, roomPassword?: string) => {
+    const { data, error } = await supabase.rpc('join_room', { p_room_id: roomId, p_password: roomPassword ?? null });
+    if (!error && data?.ok) { onJoin(roomId); return true; }
+    const reason = data?.reason;
+    if (reason === 'wrong_password') onShowPopup(t('title_private_room'), t('msg_wrong_pass'));
+    else if (reason === 'full') onShowPopup(t('title_active_rooms'), t('msg_room_full'));
+    else onShowPopup(t('btn_join'), t('msg_join_failed'));
+    return false;
   };
 
   // ------------------------------------------------------------------
@@ -98,32 +98,20 @@ export default function MultiplayPage({
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    // 1. 방 생성
-    const { data: room, error: roomError } = await supabase.from('rooms').insert({
-      name: newRoomName,
-      password: password || null,
-      max_players: maxPlayers,
-      current_players: 1, // 방장은 일단 1명으로 시작
-      mode: selectedMode,
-      is_item_mode: isItemMode, 
-      creator_id: user.id,
-      status: 'waiting',
-      seed: Math.random()
-    }).select().single();
+    // 방 만들기와 방장 참가를 서버가 한 번에 처리 (비밀번호는 서버에만 저장)
+    const { data: created, error: roomError } = await supabase.rpc('create_room', {
+      p_name: newRoomName,
+      p_password: password || null,
+      p_max_players: maxPlayers,
+      p_mode: selectedMode,
+      p_is_item_mode: isItemMode
+    });
 
-    if (roomError || !room) {
+    if (roomError || !created?.ok) {
       onShowPopup(t('btn_create'), t('msg_create_failed'));
       return;
     }
-
-    // 2. 💉 방장을 참여자 명단에 등록 (await로 완료 보장)
-    const { error: partError } = await supabase.from('room_participants')
-      .insert({ room_id: room.id, user_id: user.id });
-
-    if (partError) {
-      onShowPopup(t('btn_create'), "참여자 등록 실패");
-      return;
-    }
+    const room = { id: created.id as string, is_item_mode: isItemMode };
 
     // 3. 앱 상태 동기화 및 뷰 전환
     if (typeof setCurrentRoomMode === 'function') {
@@ -139,7 +127,7 @@ export default function MultiplayPage({
   // 💉 [빠른 시작] 랜덤 입장 로직 및 커스텀 안내창 적용
   // ------------------------------------------------------------------
   const handleQuickMatch = () => {
-    const publicRooms = rooms.filter(r => !r.password && r.current_players < r.max_players);
+    const publicRooms = rooms.filter(r => !r.has_password && r.current_players < r.max_players);
     if (publicRooms.length > 0) {
       const randomRoom = publicRooms[Math.floor(Math.random() * publicRooms.length)];
       executeJoin(randomRoom.id);
@@ -253,7 +241,7 @@ export default function MultiplayPage({
                 <div className="flex flex-col">
                   <div className="flex items-center gap-2">
                     <span className="ml-2 font-black text-sm italic text-white ">{room.name}</span>
-                    {room.password && <span className="text-[10px] opacity-40"></span>}
+                    {room.has_password && <span className="text-[10px] opacity-40"></span>}
                   </div>
                   <span className="ml-2 text-sm text-zinc-500 font-black uppercase tracking-tighter ">{room.mode}</span>
                 </div>
@@ -280,7 +268,7 @@ export default function MultiplayPage({
                     )}
 
                     {/* 💉 비밀방 노란색 라벨 (가장 우측) */}
-                    {room.password && (
+                    {room.has_password && (
                       <span className="text-[8px] font-black text-[#FFCC00] border border-[#FFCC00]/50 px-1.5 py-0.5 rounded uppercase tracking-wider bg-[#FFCC00]/5">
                         {t('title_private_room') || "비밀방"}
                       </span>
@@ -316,12 +304,11 @@ export default function MultiplayPage({
               <button 
                 onClick={() => { 
                   playClickSound();
-                  if (passInput === selectedRoom.password) { executeJoin(selectedRoom.id); setShowPassModal(false); } 
-                  else { 
-                    // 💉 시스템 alert 대신 게임 내 팝업 사용
-                    onShowPopup(t('title_private_room'), t('msg_wrong_pass'));
-                    setPassInput(''); 
-                  } 
+                  // 비밀번호 확인은 서버가 함 (틀리면 executeJoin이 안내창 표시)
+                  executeJoin(selectedRoom.id, passInput).then(ok => {
+                    if (ok) setShowPassModal(false);
+                    setPassInput('');
+                  });
                 }} 
                 className="h-12 bg-[#FF9900] text-black text-[10px] font-black uppercase rounded-xl"
               >

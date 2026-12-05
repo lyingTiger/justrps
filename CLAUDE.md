@@ -45,9 +45,9 @@ npm run dev        # http://localhost:5173
 - 회원 탈퇴: `delete_my_account()` (방 나가기, 기록 삭제, auth 계정 삭제)
 - `room_participants` 트리거는 `tr_room_participants_change` 하나 (AFTER INSERT OR DELETE → 함수 `handle_room_participants_change()`, SECURITY DEFINER)
   - 인원수(`rooms.current_players`) 갱신, 남은 인원 0명이면 방 삭제, 방장(`creator_id`)이 나가면 `joined_at`이 가장 이른 참가자에게 위임
-  - 클라이언트도 마지막 사람이 나갈 때 `rooms`를 직접 DELETE함 (`room_participants`는 ON DELETE CASCADE)
+  - 클라이언트는 `rooms`를 직접 지우지 않음 (`room_participants`는 ON DELETE CASCADE)
 - 코인·아이템·기록은 **서버 함수로만** 바뀜 (`profiles`·`mode_records` 직접 쓰기 불가)
-- `room_participants` 수정 권한: **본인 행만**. 다른 참가자 행을 바꾸는 일은 서버 함수로만
+- `room_participants` 수정·삭제 권한: **본인 행만**. 추가·강퇴·다른 참가자 행을 바꾸는 일은 서버 함수로만
   - `use_item(p_room_id, p_item_type)`: 같은 방·아이템전 확인 → 아이템 1개 차감 → 1등이면 나머지 전원, 아니면 1등에게 `effect_type` 기록. 상대가 없으면 공격 아이템은 차감 안 함(`used: false`)
   - `mark_player_left(p_room_id, p_user_id)`: 게임 중 연결이 끊긴 참가자를 방장만 탈락 처리
 - 보안 (2026-12-05): 코인·아이템·방문 함수(`add_coins_batch`, `update_user_items`, `increment_visitor`)는 본인 계정만 변경 가능. 데이터를 바꾸는 함수는 `anon` 실행 불가 (`authenticated`만)
@@ -80,6 +80,8 @@ npm run dev        # http://localhost:5173
 
 - **멀티 게임 서버 검증**: 방장이 `start_multi_game(room_id)`로 시작 → 서버가 `room_games`에 시드 발급 → 참가자마다 `start_game_session(mode, 'multi', room_id)`(같은 판이면 같은 세션 반환) → 끝날 때 `sync_game_session(... 'finish')`가 다시 판정해서 코인·아이템 지급. 방 게임은 오답 뒤 입력 거부, 저장 불가, 혼자 하기 랭킹·`game_logs`에는 반영 안 함. 방에 혼자면 기존처럼 연습 게임(`'new'`). 서버 세션이 없는 판은 보상 없음. 예전 `save_session_rewards`(클라이언트가 보낸 코인 수를 지급)는 실행 권한 회수 (마이그레이션 `revoke_save_session_rewards`) → 게임 코인·아이템은 `sync_game_session`으로만 지급
 - **로그아웃**: `signOut({ scope: 'local' })`로 이 기기만 로그아웃
+
+- **방 권한 정리** (마이그레이션 `lock_down_rooms`): 방 만들기 `create_room`, 입장 `join_room`(비밀번호·인원·강퇴 확인), 강퇴 `kick_player`(방장만, `room_bans`에 기록해 재입장 불가), 라운드 1등 시간 `record_round_clear`(참가자만, 처음 한 번만)는 서버 함수로만. 비밀번호는 `room_passwords`(읽기 불가)에 두고 `rooms.has_password`만 공개. `rooms`는 직접 추가·삭제 불가, 방장은 `status`·`round_clear_times`·`first_cleared_*`만 수정. `room_participants`는 직접 추가 불가, 삭제는 본인 행만. 방 나가기는 본인 참가 기록만 지우면 트리거가 방장 위임·빈 방 삭제
 
 ## 알려진 문제
 - 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응

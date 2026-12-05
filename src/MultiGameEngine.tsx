@@ -120,22 +120,16 @@ export default function MultiGameEngine({
 
     const isCreator = roomData?.creator_id === currentUserId;
 
-    // 1. 👑 방장 권한 승계 로직 (기존 로직 유지)
+    // 1. 👑 나밖에 없으면 참가 기록을 지움 → DB 트리거가 빈 방 삭제 (방장 위임도 트리거가 처리)
     if (isCreator) {
-      const { data: others } = await supabase
+      const { count } = await supabase
         .from('room_participants')
-        .select('user_id')
+        .select('user_id', { count: 'exact', head: true })
         .eq('room_id', roomId)
-        .neq('user_id', currentUserId)
-        .order('joined_at', { ascending: true })
-        .limit(1);
+        .neq('user_id', currentUserId);
 
-      if (others && others.length > 0) {
-        // 다음 사람에게 왕관 넘기기
-        await supabase.from('rooms').update({ creator_id: others[0].user_id }).eq('id', roomId);
-      } else {
-        // 나밖에 없으면 방 폭파
-        await supabase.from('rooms').delete().eq('id', roomId);
+      if (!count) {
+        await supabase.from('room_participants').delete().eq('room_id', roomId).eq('user_id', currentUserId);
         return;
       }
     }
@@ -823,15 +817,8 @@ export default function MultiGameEngine({
       // 1등 기록 로직 (30초 룰 트리거)
       if (!currentClearTimes[currentRound]) {
         const clearTime = Number(playTime.toFixed(2));
-        const nextClearTimes = { ...currentClearTimes, [currentRound]: clearTime };
-
-        supabase.from('rooms')
-          .update({ 
-            round_clear_times: nextClearTimes,
-            first_cleared_at: clearTime,
-            first_cleared_round: currentRound
-          })
-          .eq('id', roomId).then();
+        // 서버가 이 라운드 첫 기록일 때만 저장 (참가자만 가능)
+        supabase.rpc('record_round_clear', { p_room_id: roomId, p_round: currentRound, p_time: clearTime }).then();
       }
 
       // 내 상태 업데이트 (DB)

@@ -87,22 +87,7 @@ export default function WaitingRoom({ roomId, onLeave, onStartGame, t, onShowPop
   const leaveRoomWithSuccession = async () => {
     if (!userIdRef.current || !roomId) return;
 
-    if (isCreatorRef.current) {
-        const { data: others } = await supabase
-            .from('room_participants')
-            .select('*')
-            .eq('room_id', roomId)
-            .neq('user_id', userIdRef.current)
-            .order('joined_at', { ascending: true }) 
-            .limit(1);
-
-        if (others && others.length > 0) {
-            await supabase.from('rooms').update({ creator_id: others[0].user_id }).eq('id', roomId);
-        } else {
-            await supabase.from('rooms').delete().eq('id', roomId);
-            return; 
-        }
-    }
+    // 방장 위임과 빈 방 삭제는 DB 트리거가 처리 (참가 기록만 지우면 됨)
     await supabase.from('room_participants').delete().eq('room_id', roomId).eq('user_id', userIdRef.current);
   };
 
@@ -267,8 +252,9 @@ export default function WaitingRoom({ roomId, onLeave, onStartGame, t, onShowPop
   const openKickModal = (targetUserId: string) => setKickTargetId(targetUserId);
   const executeKick = async () => {
     if (!roomId || !kickTargetId) return;
-    const { error } = await supabase.from('room_participants').delete().eq('room_id', roomId).eq('user_id', kickTargetId);
-    if (error) 
+    // 강퇴는 서버 함수로 (방장만 가능, 강퇴된 사람은 이 방에 다시 못 들어옴)
+    const { data, error } = await supabase.rpc('kick_player', { p_room_id: roomId, p_user_id: kickTargetId });
+    if (error || !data?.ok) 
       onShowPopup("KICK ERROR", "Failed to kick user.");
     setKickTargetId(null);
   };
