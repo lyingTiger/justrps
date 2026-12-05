@@ -37,6 +37,11 @@ npm run dev        # http://localhost:5173
 - `room_participants` 트리거는 `tr_room_participants_change` 하나 (AFTER INSERT OR DELETE → 함수 `handle_room_participants_change()`, SECURITY DEFINER)
   - 인원수(`rooms.current_players`) 갱신, 남은 인원 0명이면 방 삭제, 방장(`creator_id`)이 나가면 `joined_at`이 가장 이른 참가자에게 위임
   - 클라이언트도 마지막 사람이 나갈 때 `rooms`를 직접 DELETE함 (`room_participants`는 ON DELETE CASCADE)
+- `room_participants` 수정 권한: **본인 행만**. 다른 참가자 행을 바꾸는 일은 서버 함수로만
+  - `use_item(p_room_id, p_item_type)`: 같은 방·아이템전 확인 → 아이템 1개 차감 → 1등이면 나머지 전원, 아니면 1등에게 `effect_type` 기록. 상대가 없으면 공격 아이템은 차감 안 함(`used: false`)
+  - `mark_player_left(p_room_id, p_user_id)`: 게임 중 연결이 끊긴 참가자를 방장만 탈락 처리
+- 보안 (2026-12-05): 코인·아이템·방문 함수(`add_coins_batch`, `update_user_items`, `increment_visitor`)는 본인 계정만 변경 가능. 데이터를 바꾸는 함수는 `anon` 실행 불가 (`authenticated`만)
+- `game_configs.auto_logout_limit` = 1800000 (30분 미활동 시 자동 로그아웃)
 
 ## 해결된 문제 (2026-12-05)
 - **방 나가기 실패 / 빈 방이 로비에 남음**: 트리거 `on_participant_leave`(함수 `handle_participant_leave()`)가 없는 칼럼 `rooms.created_by`를 참조해서 `room_participants` DELETE가 400 에러로 취소되던 문제
@@ -51,7 +56,11 @@ npm run dev        # http://localhost:5173
 
 - **훅 분리 (1단계)**: 원격 설정, 다국어, 효과음을 `src/hooks/`로 옮김 (동작 변경 없음)
 
+- **보안 1단계**: 남의 코인·아이템을 바꿀 수 있던 함수에 본인 확인 추가, `anon` 실행 권한 회수, 아이템 공격과 이탈 처리를 서버 함수로 옮기고 넓은 수정 정책 삭제 (마이그레이션 `secure_coin_item_rpcs_and_add_use_item`, `add_mark_player_left`, `drop_broad_room_participants_update_policy`). 혼자 남았을 때 힐이 차감되지 않던 버그도 수정
+
 ## 알려진 문제
+- **추천인 보상이 동작하지 않음**: 이메일 가입은 메일 인증 전이라 `signUp` 직후 로그인 상태가 아님 → `handle_referral_bonus`(SECURITY INVOKER)의 지급 UPDATE가 RLS에 막힘. 추천인 쪽은 로그인해도 남의 행이라 막힘. 또 로그인한 사용자가 이 함수를 직접 불러 자기 코인을 마음대로 늘릴 수 있음(금액을 인자로 받음). 지급 시점·방식을 정해서 서버에서 처리하도록 다시 만들어야 함
+- **자기 계정 조작 가능 (보안 2단계, 선택)**: `profiles` UPDATE 정책이 본인 행의 모든 칸을 허용해서 자기 코인·아이템·전적을 직접 바꿀 수 있음. `mode_records`도 본인 기록 직접 쓰기 가능. 코인 흐름을 서버 함수로 옮기고 칼럼 권한을 제한해야 함 (게임 진행이 클라이언트라 점수 조작은 완전히 막을 수 없음)
 - 멀티 얼음(스톱) 효과음 `playIceSound`(`src/hooks/useSound.ts`)가 없는 경로 `/sounds/beepbeep.mp3`를 재생하려 해서 소리가 안 남 (실제 폴더는 `public/sound/`). 음소거·볼륨 설정도 무시함. 어떤 소리를 쓸지(`beepbeep.mp3` / `item_stop.mp3`) 정한 뒤 고칠 것
 
 ## 다음 할 일
