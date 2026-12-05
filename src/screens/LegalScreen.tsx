@@ -29,7 +29,7 @@ export default function LegalScreen({ t, kind, onBack }: LegalScreenProps) {
       </div>
 
       <p className="mt-4 text-zinc-600 text-[9px] font-bold uppercase tracking-widest italic">
-        Last Updated: 2026.02.18
+        Last Updated: 2026.12.05
       </p>
     </div>
   );

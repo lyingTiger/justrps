@@ -5,7 +5,7 @@ import type { Lang, TranslationView } from '../types';
 // 언어 상태(localStorage 'app_lang')와 번역 함수 t(view, key)
 export function useLanguage() {
   const [lang, setLang] = useState<Lang>(
-    (localStorage.getItem('app_lang') as Lang) || 'en'
+    (localStorage.getItem('app_lang') as Lang) || (navigator.language?.toLowerCase().startsWith('ko') ? 'ko' : 'en')
   );
 
   const handleLanguageChange = (newLang: Lang) => {

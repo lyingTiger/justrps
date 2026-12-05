@@ -87,7 +87,7 @@ export default function ShopPage({
     if (error || !data?.ok) {
       if (error) console.error("광고 보상 실패:", error);
       if (data?.reason === 'cooldown') setAdCooldown(data.wait_sec);
-      setRewardPopup({ isOpen: true, title: "WAIT!", desc: data?.reason === 'cooldown' ? `TRY AGAIN IN ${data.wait_sec}s.` : "PLEASE TRY AGAIN.", icon: "/images/coin.png" });
+      setRewardPopup({ isOpen: true, title: t('shop', 'WAIT_TITLE'), desc: data?.reason === 'cooldown' ? t('shop', 'TRY_AGAIN_IN').replace('{{sec}}', String(data.wait_sec)) : t('shop', 'TRY_AGAIN'), icon: "/images/coin.png" });
       return;
     }
     setAdCooldown(configs.shop_ad_cooldown_sec);
@@ -95,15 +95,15 @@ export default function ShopPage({
 
     if (adType === 'coins') {
         const bonus = configs.shop_ad_reward_coins;
-        setRewardPopup({ isOpen: true, title: `+${bonus.toLocaleString()} COINS!`, desc: "ADDED TO YOUR WALLET.", icon: "/images/coin.png" });
+        setRewardPopup({ isOpen: true, title: `+${bonus.toLocaleString()}`, desc: t('shop', 'COINS_ADDED'), icon: "/images/coin.png" });
     } else if (adType === 'remove_ads') {
         if (data.ad_free_until) {
           setAdFreeTimeLeft(Math.max(0, Math.floor((new Date(data.ad_free_until).getTime() - Date.now()) / 1000)));
         }
         setRewardPopup({ 
           isOpen: true, 
-          title: `${configs.shop_ad_free_hours} Hours AD-FREE!`, 
-          desc: "ENJOY PURE GAME.", 
+          title: `${configs.shop_ad_free_hours} ${t('shop', 'HOURS')} ${t('shop', 'NO_AD_FREE')}`, 
+          desc: t('shop', 'AD_FREE_ADDED'), 
           icon: "/images/icon_noAd.png" 
         });
     } else {
@@ -120,8 +120,8 @@ export default function ShopPage({
 
         setRewardPopup({ 
           isOpen: true, 
-          title: `"${adType.toUpperCase()}" x${configs.shop_ad_reward_items}`, 
-          desc: "ITEMS ADDED TO INVENTORY.", 
+          title: `${t('shop', adType.toUpperCase())} +${configs.shop_ad_reward_items}`, 
+          desc: t('shop', 'REWARD_DESC'), 
           icon: `/images/${iconName}` // ✨ 매핑된 정확한 파일명 사용
         });
     }
@@ -178,7 +178,7 @@ export default function ShopPage({
 
             {/* 💉 [신규] 아이템 이름 라벨 추가 */}
             <span className="text-[9px] font-black text-[#ffcc33] mt-1 uppercase tracking-tighter">
-              {item.label}
+              {t('shop', item.id.toUpperCase())}
             </span>
 
             <div className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-black min-w-[18px] h-[18px] rounded-full flex items-center justify-center border-2 border-zinc-900 px-1 shadow-lg">
@@ -209,10 +209,15 @@ export default function ShopPage({
         ))}
       </div>
 
-      <div className="w-full mb-1 ml-1 text-left">
+      <div className="w-full mb-1 ml-1 flex justify-between items-baseline">
         <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest italic">
           {t('shop', 'ADS_FOR_REWARDS')}
         </span>
+        {adFreeTimeLeft > 0 && (
+          <span className="text-[10px] font-bold text-[#66CC00] mr-1">
+            {t('shop', 'AD_FREE_LEFT').replace('{{h}}', String(Math.floor(adFreeTimeLeft / 3600))).replace('{{m}}', String(Math.floor((adFreeTimeLeft % 3600) / 60)))}
+          </span>
+        )}
       </div>
 
       {/* 💉 2. 광고 그리드 영역 */}
@@ -264,7 +269,7 @@ export default function ShopPage({
               {rewardPopup.title}
             </h3>
             <p className="text-[11px] text-zinc-400 font-bold uppercase mb-8">
-              {t('shop', 'REWARD_DESC')}
+              {rewardPopup.desc}
             </p>
             <button onClick={() => setRewardPopup(prev => ({ ...prev, isOpen: false }))} className="w-full h-12 bg-[#FF9900] text-black font-black text-sm rounded-2xl uppercase">
               {t('shop', 'CONFIRM')}

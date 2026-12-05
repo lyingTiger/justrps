@@ -1,5 +1,6 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import type { Lang, TFunction } from '../types';
+import LegalScreen from './LegalScreen';
 
 // 로그인하지 않은 유저에게 보이는 시작 화면 (로그인 / 회원가입 / 언어 선택)
 interface AuthScreenProps {
@@ -28,8 +29,21 @@ export default function AuthScreen({
   email, setEmail, password, setPassword, username, setUsername, referrerName, setReferrerName,
   loading, onSubmit, onGoogleLogin, onKakaoLogin, playClickSound,
 }: AuthScreenProps) {
+  // 가입 안내의 약관·개인정보처리방침 링크를 누르면 이 화면 위에 띄움
+  const [legal, setLegal] = useState<'terms' | 'privacy' | null>(null);
+  const legalLink = (kind: 'terms' | 'privacy') => (
+    <button type="button" onClick={() => { playClickSound(); setLegal(kind); }} className="underline text-[11px] font-bold text-zinc-300 hover:text-[#FF9900]">
+      {t('footer', kind)}
+    </button>
+  );
+
   return (
     <div className="min-h-screen bg-black flex items-start justify-center pt-20">
+      {legal && (
+        <div className="fixed inset-0 z-[200] bg-black flex justify-center overflow-y-auto pt-6">
+          <LegalScreen t={t} kind={legal} onBack={() => { playClickSound(); setLegal(null); }} />
+        </div>
+      )}
       <div className="w-full max-w-[320px]">
         <h1 className="text-5xl font-black mb-8 text-center italic tracking-tighter uppercase">
           <span className="text-[#FF9900]">just</span> <span className="text-[#0099CC]">R</span><span className="text-[#66CC00]">P</span><span className="text-[#FF0066]">S</span>
@@ -52,7 +66,7 @@ export default function AuthScreen({
           {isSignUpMode && (
             <input
               type="text"
-              placeholder={lang === 'ko' ? "추천 코드 (선택)" : "Referral Code (Optional)"}
+              placeholder={t('main', 'referral_placeholder')}
               value={referrerName}
               maxLength={6}
               onChange={(e) => setReferrerName(e.target.value.toUpperCase())}
@@ -67,6 +81,15 @@ export default function AuthScreen({
           >
             {loading ? t('main', 'loading_wait') : (isSignUpMode ? t('main', 'join_btn') : t('main','login_btn'))}
           </button>
+
+          {/* 가입 시 약관 동의 안내 */}
+          {isSignUpMode && (
+            <p className="pt-1 text-center text-[11px] leading-relaxed text-zinc-500 break-keep">
+              {lang === 'ko'
+                ? <>{t('main', 'agree_notice')} {legalLink('terms')} {t('main', 'agree_and')} {legalLink('privacy')}{t('main', 'agree_suffix')}</>
+                : <>{t('main', 'agree_notice')} {legalLink('terms')} {t('main', 'agree_and')} {legalLink('privacy')}.</>}
+            </p>
+          )}
         </form>
 
         <div className="flex items-center gap-2 my-2"></div>

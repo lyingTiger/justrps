@@ -13,13 +13,17 @@ interface MessagePopupProps {
 export default function MessagePopup({ t, lang, popup, canClick, onClose, playClickSound }: MessagePopupProps) {
   if (!popup.isOpen) return null;
 
-  const isDailyGift = popup.title === (lang === 'ko' ? "오늘의 출석 보상" : "DAILY GIFT");
+  const isDailyGift = popup.title === t('popup', 'daily_reward_title');
   const isSaveLoad = popup.title === t('popup', 'msg_save_load_title');
   // 확인 + 취소 두 버튼을 보여주는 선택 팝업인지
   const isChoice = !!popup.onConfirm && !isDailyGift;
 
   // 세이브 불러오기 팝업 desc 형식: "모드\n저장기록A@@@저장기록B\n최고기록A@@@최고기록B###금액"
   const saveLines = isSaveLoad ? popup.desc.split('###')[0].split('\n') : [];
+  // 이어하기(최고 기록부터) 팝업 desc 형식: "설명###금액" (설명이 없으면 금액만)
+  const isContinue = popup.title === t('popup', 'msg_continue_title');
+  const continueInfo = isContinue && popup.desc.includes('###') ? popup.desc.split('###')[0] : t('popup', 'msg_best_record_info');
+  const mainText = (isSaveLoad || (isContinue && popup.desc.includes('###'))) ? popup.desc.split('###')[1] : popup.desc;
 
   return (
     // 전체 화면 배경: 뒷배경을 어둡고 흐리게
@@ -35,7 +39,7 @@ export default function MessagePopup({ t, lang, popup, canClick, onClose, playCl
         {/* 이어하기·광고 팝업일 때만 보조 텍스트 */}
         {(popup.title === t('popup', 'msg_continue_title') || popup.title === t('popup', 'msg_ad_start_title')) && (
           <p className="text-base font-bold text-zinc-500 uppercase tracking-tight mb-6">
-            {t('popup', 'msg_best_record_info')}
+            {isContinue ? continueInfo : t('popup', 'msg_best_record_info')}
           </p>
         )}
 
@@ -88,7 +92,7 @@ export default function MessagePopup({ t, lang, popup, canClick, onClose, playCl
 
           <p className="text-2xl text-zinc-300 font-black italic uppercase tracking-tighter whitespace-pre-line">
             {/* 세이브 팝업일 때는 구분자 뒤의 금액만 출력 */}
-            {isSaveLoad ? popup.desc.split('###')[1] : popup.desc}
+            {mainText}
           </p>
         </div>
 

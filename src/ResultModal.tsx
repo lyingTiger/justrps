@@ -131,7 +131,7 @@ export default function ResultModal({
             {/* 1열: 진입 시간 라벨 */}
             <span className="text-zinc-500 text-[10px] font-black uppercase tracking-widest leading-none">
               {/* 💉 '클리어 타임' 대신 '진입 시간' (번역 키가 없다면 직접 텍스트로 표시 가능) */}
-              {t('entry_time') || "진입 시간"}
+              {t('clear_time')}
             </span>
             {/* 2열: 시간 기록 */}
             <span className="text-white font-mono font-bold text-2xl leading-none">
@@ -254,7 +254,7 @@ export default function ResultModal({
                 onClick={() => onSaveGame(mode, round, time)}
                 className="w-full h-12 bg-zinc-800 border-1 border-zinc-600 rounded-[20px] hover:bg-[#FF9900] hover:text-black font-black uppercase italic text-white active:scale-95 transition-all flex items-center justify-center gap-2"
               >
-                <span className="text-xl"></span> {t('Save Game') || 'Save Game Result'}
+                <span className="text-xl"></span> {t('SAVE_GAME')}
               </button>
             </div>
 

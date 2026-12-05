@@ -54,7 +54,7 @@ export default function LobbyScreen({ t, stats, onShare, onNavigate, playClickSo
             <p className="text-2xl font-bold text-green-400">{stats.multi_win_rate > 0 ? `${stats.multi_win_rate}%` : '-'}</p>
             <p className="text-2xl font-bold text-[#FF9900]">#{stats.best_rank > 0 ? stats.best_rank : '-'}</p>
           </div>
-          <div className="grid grid-cols-3 w-full"><div /><div /><p className="text-[10px] text-white uppercase font-bold">{stats.best_mode?.split(' ')[0]}</p></div>
+          <div className="grid grid-cols-3 w-full"><div /><div /><p className="text-[10px] text-white uppercase font-bold">{stats.best_mode ? t('ranking', stats.best_mode.split(' ')[0]) : ''}</p></div>
        </div>
     </div>
   );

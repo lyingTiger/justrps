@@ -68,10 +68,23 @@ export default function App() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   // 관리자면 PC 메뉴에 운영 대시보드 링크 표시 (권한 확인은 서버 함수 is_admin, 데이터는 admin_dashboard가 다시 확인)
   const [isAdmin, setIsAdmin] = useState(false);
+  const [authProvider, setAuthProvider] = useState<string | null>(null); // 'email' | 'google' | 'kakao'
   useEffect(() => {
-    if (!currentUserId) { setIsAdmin(false); return; }
+    if (!currentUserId) { setIsAdmin(false); setAuthProvider(null); return; }
     supabase.rpc('is_admin').then(({ data }) => setIsAdmin(data === true));
+    supabase.auth.getSession().then(({ data: { session } }) => setAuthProvider(session?.user.app_metadata?.provider ?? null));
   }, [currentUserId]);
+  // 비밀번호 재설정 메일의 링크로 들어오면 새 비밀번호 입력창 표시
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [newPassword, setNewPassword] = useState('');
+  const submitNewPassword = async () => {
+    if (newPassword.length < 6) { setMsgPopup({ isOpen: true, title: t('popup', 'title_notice'), desc: t('popup', 'new_password_short') }); return; }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) { setMsgPopup({ isOpen: true, title: t('popup', 'title_error'), desc: t('popup', 'new_password_failed') }); return; }
+    setShowNewPassword(false);
+    setNewPassword('');
+    setMsgPopup({ isOpen: true, title: t('popup', 'title_success'), desc: t('popup', 'new_password_done') });
+  };
   const [currentRoomMode, setCurrentRoomMode] = useState<string>('DRAW MODE');
   const [userNickname, setUserNickname] = useState(localStorage.getItem('cached_nickname') || 'Loading...');
   const [userCoins, setUserCoins] = useState(parseInt(localStorage.getItem('cached_coins') || '0'));
@@ -109,19 +122,9 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     });
 
     if (error) {
-      setMsgPopup({ 
-        isOpen: true, 
-        title: "ERROR", 
-        desc: lang === 'ko' ? "요청 실패:\n다시 시도해주세요." : "Request failed.\nPlease try again.", 
-        onConfirm: null 
-      });
+      setMsgPopup({ isOpen: true, title: t('popup', 'title_error'), desc: t('popup', 'reset_failed'), onConfirm: null });
     } else {
-      setMsgPopup({ 
-        isOpen: true, 
-        title: "SUCCESS", 
-        desc: lang === 'ko' ? "이메일이\n발송되었습니다." : "Reset email\nhas been sent.", 
-        onConfirm: null 
-      });
+      setMsgPopup({ isOpen: true, title: t('popup', 'title_success'), desc: t('popup', 'reset_sent'), onConfirm: null });
     }
   };
 
@@ -131,8 +134,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   const handleDeleteAccount = () => {
     setMsgPopup({
       isOpen: true,
-      title: "DANGER",
-      desc: "정말 탈퇴하시겠습니까?\n모든 기록과 재화가\n영구적으로 삭제됩니다.",
+      title: t('popup', 'title_danger'),
+      desc: t('popup', 'delete_confirm'),
       onConfirm: async () => {
         if (!currentUserId) return;
         
@@ -140,7 +143,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         const { error } = await supabase.rpc('delete_my_account');
         if (error) {
           console.error("회원 탈퇴 실패:", error);
-          setMsgPopup({ isOpen: true, title: "ERROR", desc: lang === 'ko' ? "탈퇴에 실패했습니다.\n잠시 후 다시 시도해 주세요." : "Failed to delete account." });
+          setMsgPopup({ isOpen: true, title: t('popup', 'title_error'), desc: t('popup', 'delete_failed') });
           return;
         }
         await supabase.auth.signOut({ scope: 'local' });
@@ -240,9 +243,9 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         if (error) console.error("보상 저장 실패:", error);
         else if (!data?.ok) {
           console.warn("기록 검증 실패:", data?.reason);
-          setMsgPopup({ isOpen: true, title: "NOTICE", desc: lang === 'ko' ? "기록을 확인할 수 없어\n보상이 지급되지 않았습니다." : "Could not verify this game.\nNo rewards were given." });
+          setMsgPopup({ isOpen: true, title: t('popup', 'title_notice'), desc: lang === 'ko' ? "기록을 확인할 수 없어\n보상이 지급되지 않았습니다." : "Could not verify this game.\nNo rewards were given." });
         } else if (data.capped) {
-          setMsgPopup({ isOpen: true, title: "DAILY LIMIT", desc: lang === 'ko'
+          setMsgPopup({ isOpen: true, title: t('popup', 'title_daily_limit'), desc: lang === 'ko'
             ? `오늘 게임 코인 한도(${configs.daily_coin_cap.toLocaleString()})에 도달해\n${data.coins_paid}코인만 지급되었습니다.`
             : `Daily game coin limit (${configs.daily_coin_cap.toLocaleString()}) reached.\nOnly ${data.coins_paid} coins were added.` });
         }
@@ -263,9 +266,9 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       if (error) console.error("보상 저장 실패:", error);
       else if (!data?.ok) {
         console.warn("멀티 기록 검증 실패:", data?.reason);
-        if (data?.reason !== 'finished') setMsgPopup({ isOpen: true, title: "NOTICE", desc: lang === 'ko' ? "기록을 확인할 수 없어\n보상이 지급되지 않았습니다." : "Could not verify this game.\nNo rewards were given." });
+        if (data?.reason !== 'finished') setMsgPopup({ isOpen: true, title: t('popup', 'title_notice'), desc: lang === 'ko' ? "기록을 확인할 수 없어\n보상이 지급되지 않았습니다." : "Could not verify this game.\nNo rewards were given." });
       } else if (data.capped) {
-        setMsgPopup({ isOpen: true, title: "DAILY LIMIT", desc: lang === 'ko'
+        setMsgPopup({ isOpen: true, title: t('popup', 'title_daily_limit'), desc: lang === 'ko'
           ? `오늘 게임 코인 한도(${configs.daily_coin_cap.toLocaleString()})에 도달해\n${data.coins_paid}코인만 지급되었습니다.`
           : `Daily game coin limit (${configs.daily_coin_cap.toLocaleString()}) reached.\nOnly ${data.coins_paid} coins were added.` });
       }
@@ -425,8 +428,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
         setMsgPopup({
           isOpen: true,
-          title: lang === 'ko' ? "일일 접속 보상" : "DAILY GIFT",
-          desc: lang === 'ko' ? "공격 아이템 1세트" : "Attack Item Set",
+          title: t('popup', 'daily_reward_title'),
+          desc: t('popup', 'daily_reward_desc'),
           onConfirm: async () => {
             // 일일 보상: 서버에서 하루 1번만 지급 (날짜 갱신 포함)
             const { error: giftError } = await supabase.rpc('claim_daily_gift');
@@ -626,6 +629,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     document.title = "just RPS";
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'PASSWORD_RECOVERY') setShowNewPassword(true);
       if (event === 'SIGNED_OUT' || !session) {
         // ✨ [추가] 로그아웃 시 현재 참여 중인 모든 방에서 퇴장 처리
         handleLeaveAllRooms(); 
@@ -673,10 +677,13 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   // 💉 [유저 기능] 닉네임 변경 및 DB 업데이트 핸들러
   // ------------------------------------------------------------------
   const handleSaveNickname = async (newNickname: string) => {
-    if (!currentUserId) return;
+ if (!currentUserId) return;
+    newNickname = newNickname.trim();
+    if (!newNickname) { setMsgPopup({ isOpen: true, title: t('popup', 'title_notice'), desc: t('settings', 'nickname_empty') }); return; }
     if (newNickname.length > 15) return;
     const { error } = await supabase.from('profiles').update({ display_name: newNickname }).eq('id', currentUserId);
-    if (!error) { 
+    if (error) { setMsgPopup({ isOpen: true, title: t('popup', 'title_error'), desc: t('settings', 'nickname_failed') }); return; }
+    { 
       setUserNickname(newNickname); 
       setMsgPopup({
         isOpen: true,
@@ -711,7 +718,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
           setMsgPopup({
             isOpen: true,
-            title: "WELCOME",
+            title: t('popup', 'title_welcome'),
             desc: referrerName.trim()
               ? (lang === 'ko' ? "메일 인증 후 로그인하면\n추천 보상이 지급됩니다." : "Verify your email and sign in\nto get the referral bonus.")
               : t('popup', 'msg_signin_to_start')
@@ -722,7 +729,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         // 앞서 실패해서 떠 있던 인증 오류 팝업은 닫기
-        setMsgPopup(prev => (prev.title === "AUTH ERROR" ? { ...prev, isOpen: false } : prev));
+        setMsgPopup(prev => (prev.title === t('popup', 'auth_error_title') ? { ...prev, isOpen: false } : prev));
         // 한 계정은 한 곳에서만: 다른 기기·탭의 기존 접속 끊기
         supabase.auth.signOut({ scope: 'others' }).catch(() => {});
         // 프로필이 없으면 fetchUserData에서 서버 함수 ensure_profile로 생성
@@ -758,7 +765,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
       setMsgPopup({
         isOpen: true,
-        title: "AUTH ERROR",
+        title: t('popup', 'auth_error_title'),
         desc: errorDesc,
         onConfirm: null
       });
@@ -941,7 +948,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       if (!session) {
         setMsgPopup({
         isOpen: true,
-        title: "SESSION EXPIRED",
+        title: t('popup', 'session_expired_title'),
         desc: t('popup', 'msg_session_expired'),
         onConfirm: () => handleLogout() // 확인 누르면 로그아웃 실행
       });
@@ -973,7 +980,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       const { data, error } = await supabase.rpc('start_game_session', { p_mode: selectedOption, p_start: startType });
       if (error || !data?.ok) {
         console.error("게임 시작 실패:", error || data?.reason);
-        setMsgPopup({ isOpen: true, title: "ERROR", desc: lang === 'ko' ? "게임을 시작하지 못했습니다.\n잠시 후 다시 시도해 주세요." : "Could not start the game." });
+        setMsgPopup({ isOpen: true, title: t('popup', 'title_error'), desc: lang === 'ko' ? "게임을 시작하지 못했습니다.\n잠시 후 다시 시도해 주세요." : "Could not start the game." });
         return;
       }
       sess = { id: data.id, seed: data.seed, diffOffset: data.diff_offset, itemRate: Number(data.item_rate), mode: data.mode };
@@ -1071,14 +1078,21 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     if (!currentUserId) return;
     const { data: record } = await supabase.from('mode_records').select('best_round, best_time').eq('user_id', currentUserId)
                                                     .eq('mode', selectedOption).maybeSingle();
-    const bestRound = record?.best_round || 1;
-    const bestTime = record?.best_time || 0;
+    if (!record) {
+      setMsgPopup({ isOpen: true, title: t('popup', 'title_notice'), desc: t('popup', 'no_best_record') });
+      return;
+    }
+    const bestRound = record.best_round || 1;
+    const bestTime = record.best_time || 0;
+    const bestInfo = t('popup', 'play_from_best_desc')
+      .replace('{{mode}}', t('modeSelect', `mode_${selectedOption.split(' ')[0].toLowerCase()}`))
+      .replace('{{round}}', String(bestRound));
 
     if (userCoins >= 100) {
       setMsgPopup({
         isOpen: true,
         title: t('popup', 'msg_continue_title'),
-        desc: "-100",
+        desc: `${bestInfo}###-100`,
         onConfirm: async () => {
           const { data: spent, error: spendError } = await supabase.rpc('spend_coins', { p_reason: 'play_from_best' });
           if (spendError || !spent?.ok) {
@@ -1126,15 +1140,11 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
       // 3. 성공 알림 및 데이터 갱신
       fetchUserData(currentUserId);
-      setMsgPopup({
-        isOpen: true,
-        title: "SUCCESS",
-        desc: lang === 'ko' ? "기록이 저장되었습니다!" : "Game Saved!"
-      });
+      setMsgPopup({ isOpen: true, title: t('popup', 'title_success'), desc: t('popup', 'save_done') });
 
     } catch (e) {
       console.error("Save Error:", e);
-      setMsgPopup({ isOpen: true, title: "ERROR", desc: "Save Failed." });
+      setMsgPopup({ isOpen: true, title: t('popup', 'title_error'), desc: t('popup', 'save_failed') });
     }
   };
 
@@ -1153,11 +1163,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       .maybeSingle();
 
     if (!save) {
-      setMsgPopup({ 
-        isOpen: true, 
-        title: "NOTICE", 
-        desc: lang === 'ko' ? "저장된 기록이 없습니다." : "NO SAVED DATA" 
-      });
+      setMsgPopup({ isOpen: true, title: t('popup', 'title_notice'), desc: t('popup', 'no_save') });
       return;
     }
 
@@ -1173,25 +1179,21 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     const cost = loadCount * 100;
 
     if (userCoins < cost) {
-      setMsgPopup({ 
-        isOpen: true, 
-        title: "NOT ENOUGH COINS", 
-        desc: lang === 'ko' ? `${cost} 코인이 필요합니다.` : `Need ${cost} Coins` 
-      });
+      setMsgPopup({ isOpen: true, title: t('popup', 'title_not_enough'), desc: t('popup', 'need_coins').replace('{{cost}}', String(cost)) });
       return;
     }
 
     // 3. 확인 팝업 - 현재 기록 정보 추가
     // 기록 정보만 구성 (UI의 info 영역)
-    const modeName = save.mode.replace(' MODE', '');
+    const modeName = t('modeSelect', `mode_${save.mode.split(' ')[0].toLowerCase()}`);
     const formattedSaveTime = Number(save.entry_time).toFixed(2);
     const formattedBestTime = bestRecord ? Number(bestRecord.best_time).toFixed(2) : "0.00";
     const bestRound = bestRecord?.best_round || 0;
 
     // 🚨 최고기록(best)과 저장기록(save) 정보를 모두 포함하여 구성
     const recordInfo = lang === 'ko' 
-      ? `${modeName}모드\n저장기록@@@${save.round}라운드 ${formattedSaveTime}초\n내 최고기록@@@${bestRound}라운드 ${formattedBestTime}초`
-      : `${modeName} mode saved\nmsave rec.@@@Round ${save.round}, ${formattedSaveTime}s\ny best rec.@@@Round ${bestRound}, ${formattedBestTime}s`;
+      ? `${modeName}\n저장기록@@@${save.round}라운드 ${formattedSaveTime}초\n내 최고기록@@@${bestRound}라운드 ${formattedBestTime}초`
+      : `${modeName}\nSaved@@@Round ${save.round}, ${formattedSaveTime}s\nMy best@@@Round ${bestRound}, ${formattedBestTime}s`;
 
     // 2. ✨ 비용 정보만 구성 (UI의 desc 영역)
     const costText = cost === 0 
@@ -1331,11 +1333,12 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
         {view === 'settings' && (
           <SettingsPage 
-            userNickname={userNickname} setUserNickname={setUserNickname} onSaveNickname={(nick: string) => handleSaveNickname(nick)} 
+            userNickname={userNickname} onSaveNickname={(nick: string) => handleSaveNickname(nick)} 
             volume={volume} setVolume={setVolume} isMuted={isMuted} setIsMuted={setIsMuted} 
             onBack={() => setView('lobby')} playClickSound={playClickSound} currentLang={lang} onLangChange={handleLanguageChange} 
             t={(key: string) => t('settings', key)} 
             onChangePassword={handleChangePassword} 
+            canChangePassword={authProvider === 'email'}
             onDeleteAccount={handleDeleteAccount}   
             referralCode={myReferralCode}
           />
@@ -1402,6 +1405,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
           playClickSound={playClickSound}
           t={(key: string) => t('multiplay', key)}
+          tAll={t}
           // 🔥 [핵심 추가] 게임 내 팝업을 띄우기 위한 함수 전달
           onShowPopup={(title: string, desc: string) => {
             setMsgPopup({ isOpen: true, title, desc, onConfirm: null });
@@ -1514,7 +1518,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         }
 
         {view === 'tutorial' && 
-          <TutorialPage onBack={() => { playClickSound(); setView('lobby'); }} dailyCoinCap={configs.daily_coin_cap} />}
+          <TutorialPage onBack={() => { playClickSound(); setView('lobby'); }} dailyCoinCap={configs.daily_coin_cap} lang={lang} backLabel={t('modeSelect', 'btn_back')} />}
 
         {view === 'battle' && soloSession &&
           <GameEngine 
@@ -1601,7 +1605,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         }
 
 
-        {view === 'info' && <InfoPage onBack={() => { playClickSound(); setView('lobby'); }} />}
+        {view === 'info' && <InfoPage onBack={() => { playClickSound(); setView('lobby'); }} backLabel={t('modeSelect', 'btn_back')} />}
         
 
         {/* 이용약관 및 개인정보처리방침 */}
@@ -1686,6 +1690,22 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         onClose={() => setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }))}
         playClickSound={playClickSound}
       />
+
+      {/* 비밀번호 재설정 메일 링크로 들어왔을 때: 새 비밀번호 입력 */}
+      {showNewPassword && (
+        <div className="fixed inset-0 z-[390] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+          <div className="w-full max-w-[280px] bg-zinc-900 border-2 border-[#FF9900] rounded-[40px] p-8 flex flex-col items-center text-center">
+            <h3 className="text-2xl font-black text-white italic uppercase tracking-tighter mb-5">{t('popup', 'new_password_title')}</h3>
+            <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoFocus
+              placeholder={t('popup', 'new_password_placeholder')}
+              className="w-full h-12 bg-black border border-zinc-700 rounded-2xl px-4 text-sm text-white outline-none focus:border-[#FF9900] font-bold mb-5" />
+            <div className="flex gap-3 w-full">
+              <button onClick={() => { playClickSound(); submitNewPassword(); }} className="flex-1 h-10 rounded-2xl font-bold text-sm bg-[#FF9900] text-black">{t('settings', 'confirm')}</button>
+              <button onClick={() => { playClickSound(); setShowNewPassword(false); setNewPassword(''); }} className="flex-1 h-10 rounded-2xl font-bold text-sm bg-zinc-800 text-white border border-zinc-600">{t('settings', 'cancel')}</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

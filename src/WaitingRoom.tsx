@@ -331,6 +331,12 @@ export default function WaitingRoom({ roomId, onLeave, onStartGame, t, onShowPop
            <h2 className="text-4xl font-black italic uppercase tracking-tighter text-white leading-none">
              {roomInfo?.name || t('waitingRoom', 'loading')}
            </h2>
+           {/* 방 설정: 모드 · 아이템전/노템전 · 인원 */}
+           {roomInfo?.mode && (
+             <p className="mt-2 text-[11px] font-bold text-zinc-400">
+               {t('modeSelect', `mode_${String(roomInfo.mode).split(' ')[0].toLowerCase()}`)} · {roomInfo.is_item_mode ? t('multiplay', 'item_game') : t('multiplay', 'no_item')} · {roomInfo.max_players}{t('waitingRoom', 'players_suffix')}
+             </p>
+           )}
         </div>
         
         {/* 🔻 [수정] Leave 버튼 디자인을 MultiplayPage의 Back 버튼과 동일하게 변경 */}
@@ -418,17 +424,17 @@ export default function WaitingRoom({ roomId, onLeave, onStartGame, t, onShowPop
                 {isInLobby ? (
                   // 로비에 있을 때만 READY/WAITING 표시
                   <span className={`${p.is_ready ? 'text-green-500' : 'text-zinc-600'} font-black text-xs uppercase`}>
-                    {isHost ? 'Host' : p.is_ready ? t('waitingRoom', 'ready') : t('waitingRoom', 'waiting')}
+                    {isHost ? t('waitingRoom', 'host_label') : p.is_ready ? t('waitingRoom', 'ready') : t('waitingRoom', 'waiting')}
                   </span>
                 ) : isStillInBattle ? (
                   <span className="text-blue-400 font-black text-[10px] uppercase italic">
                     {t('game', 'ROUND')} {p.current_round}
                   </span>
                 ) : isInResultScreen ? (
-                  <span className="text-purple-400 font-black text-[10px] uppercase italic">Reviewing...</span>
+                  <span className="text-purple-400 font-black text-[10px] uppercase italic">{t('waitingRoom', 'reviewing')}</span>
                 ) : (
                   <span className="text-red-500 font-black text-[10px] uppercase italic tracking-widest">
-                    {showAsOffline ? 'Disconnected' : 'Connecting...'}
+                    {showAsOffline ? t('waitingRoom', 'disconnected') : t('waitingRoom', 'connecting')}
                   </span>
                 )}
                 
@@ -499,9 +505,9 @@ export default function WaitingRoom({ roomId, onLeave, onStartGame, t, onShowPop
         )}
       </div>
 
-      {kickTargetId && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6"><div className="w-full max-w-[280px] bg-zinc-900 border border-zinc-800 rounded-[32px] p-6 shadow-2xl border-t-red-500/50 border-t-4"><h3 className="text-white text-lg font-black text-center mb-6">Kick User?</h3><div className="grid grid-cols-2 gap-3"><button onClick={() => setKickTargetId(null)} className="h-12 bg-zinc-800 text-white font-black rounded-xl">Cancel</button><button onClick={executeKick} className="h-12 bg-red-600 text-white font-black rounded-xl">Confirm</button></div></div></div>}
+      {kickTargetId && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm p-6"><div className="w-full max-w-[280px] bg-zinc-900 border border-zinc-800 rounded-[32px] p-6 shadow-2xl border-t-red-500/50 border-t-4"><h3 className="text-white text-lg font-black text-center mb-6">{t('waitingRoom', 'kick_title')}</h3><div className="grid grid-cols-2 gap-3"><button onClick={() => setKickTargetId(null)} className="h-12 bg-zinc-800 text-white font-black rounded-xl">{t('waitingRoom', 'kick_cancel')}</button><button onClick={executeKick} className="h-12 bg-red-600 text-white font-black rounded-xl">{t('waitingRoom', 'kick_confirm')}</button></div></div></div>}
       
-      {showKickedModal && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm p-6"><div className="w-full max-w-[280px] bg-zinc-900 border border-zinc-800 rounded-[32px] p-6 shadow-2xl border-t-red-500 border-t-4 text-center"><h3 className="text-white text-xl font-black mb-6">Kicked Out</h3><button onClick={onLeave} className="w-full h-12 bg-zinc-800 text-white font-black rounded-2xl">Back to Lobby</button></div></div>}
+      {showKickedModal && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-sm p-6"><div className="w-full max-w-[280px] bg-zinc-900 border border-zinc-800 rounded-[32px] p-6 shadow-2xl border-t-red-500 border-t-4 text-center"><h3 className="text-white text-xl font-black mb-6">{t('waitingRoom', 'kicked_title')}</h3><button onClick={onLeave} className="w-full h-12 bg-zinc-800 text-white font-black rounded-2xl">{t('waitingRoom', 'back_to_lobby')}</button></div></div>}
     </div>
   );
 }

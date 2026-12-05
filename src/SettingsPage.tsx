@@ -3,7 +3,6 @@ import React from 'react';
 // 인터페이스 이름을 일치시키고 반환 형식을 유연하게 설정합니다.
 interface SettingsPageProps {
   userNickname: string;
-  setUserNickname: (name: string) => void;
   onSaveNickname: (newNickname: string) => void | Promise<void>; 
   volume: number;
   setVolume: (v: number) => void;
@@ -13,7 +12,8 @@ interface SettingsPageProps {
   playClickSound: () => void;
   currentLang: 'en' | 'ko';
   onLangChange: (lang: 'en' | 'ko') => void;
-  onChangePassword: () => void; // 💉 추가
+  onChangePassword: () => void;
+  canChangePassword: boolean; // 이메일 가입자만 (구글·카카오는 비밀번호 없음)
   onDeleteAccount: () => void;
   referralCode: string;
   t: (key: any) => string;
@@ -21,7 +21,6 @@ interface SettingsPageProps {
 
 export default function SettingsPage({ 
   userNickname, 
-  setUserNickname, 
   onSaveNickname, 
   volume, 
   setVolume, 
@@ -31,10 +30,14 @@ export default function SettingsPage({
   playClickSound, 
   currentLang, onLangChange, t,
   onChangePassword,
+  canChangePassword,
   onDeleteAccount,
   referralCode
 }: SettingsPageProps) {
     const [copied, setCopied] = React.useState(false);
+    // 저장 버튼을 누르기 전까지는 헤더 닉네임이 바뀌지 않도록 입력값은 따로 보관
+    const [nicknameInput, setNicknameInput] = React.useState(userNickname);
+    React.useEffect(() => { setNicknameInput(userNickname); }, [userNickname]);
     const copyCode = async () => {
       playClickSound();
       try { await navigator.clipboard.writeText(referralCode); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {}
@@ -50,7 +53,7 @@ export default function SettingsPage({
 
         {/* 언어 설정 섹션 */}
         <div className="w-full mb-8">
-          <p className="text-[10px] text-zinc-500 font-black uppercase mb-3 tracking-widest">{t('language')}</p>
+          <p className="text-[10px] text-zinc-500 font-black uppercase mb-3 tracking-widest">{t('language_label')}</p>
           <div className="flex gap-2 bg-zinc-900/50 p-1 rounded-2xl border border-zinc-800">
             <button 
               onClick={() => { onLangChange('en'); playClickSound(); }}
@@ -74,14 +77,14 @@ export default function SettingsPage({
               <p className="text-[10px] font-black text-zinc-500 uppercase ml-1 tracking-widest">{t('profile_nickname') || 'Nickname'}</p>          
               <input 
               type="text" 
-              value={userNickname} 
-              onChange={(e) => setUserNickname(e.target.value)}
+              value={nicknameInput} 
+              onChange={(e) => setNicknameInput(e.target.value)}
               maxLength={15}
               className="w-full h-12 bg-black border border-zinc-800 rounded-2xl px-4 text-sm text-white outline-none focus:border-[#FF9900] transition-colors font-bold"
             />
             <button 
-              onClick={() => onSaveNickname(userNickname)}
-              className="w-full h-12 rounded-md font-bold text-xg uppercase tracking-widest transition-all bg-zinc-900 text-white border border-zinc-800 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95"          >
+              onClick={() => { playClickSound(); onSaveNickname(nicknameInput); }}
+              className="w-full h-12 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-900 text-white border border-zinc-800 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95"          >
               {t('save_changes') || 'Save Changes'}
             </button>
           </div>
@@ -89,17 +92,17 @@ export default function SettingsPage({
           {/* 내 추천 코드 섹션 */}
           {referralCode && (
             <div className="space-y-3 pt-4 mt-4 border-t border-zinc-800/50">
-              <p className="text-[10px] font-black text-zinc-500 uppercase ml-1 tracking-widest">{currentLang === 'ko' ? '내 추천 코드' : 'My Referral Code'}</p>
+              <p className="text-[10px] font-black text-zinc-500 uppercase ml-1 tracking-widest">{t('my_referral_code')}</p>
               <div className="flex gap-2">
                 <div className="flex-1 h-12 bg-black border border-zinc-800 rounded-2xl px-4 flex items-center text-[#FFcc33] font-mono font-black tracking-[0.3em]">{referralCode}</div>
                 <button
                   onClick={copyCode}
                   className="w-20 h-12 rounded-2xl bg-zinc-900 border border-zinc-800 text-white font-bold text-xs uppercase hover:bg-[#FF9900] hover:text-black active:scale-95 transition-all"
                 >
-                  {copied ? (currentLang === 'ko' ? '복사됨' : 'Copied') : (currentLang === 'ko' ? '복사' : 'Copy')}
+                  {copied ? t('copied') : t('copy')}
                 </button>
               </div>
-              <p className="text-[10px] text-zinc-500 ml-1">{currentLang === 'ko' ? '친구가 가입할 때 이 코드를 넣으면 둘 다 보상을 받아요.' : 'When a friend signs up with this code, you both get a bonus.'}</p>
+              <p className="text-[10px] text-zinc-500 ml-1">{t('referral_desc')}</p>
             </div>
           )}
 
@@ -116,7 +119,7 @@ export default function SettingsPage({
             />
             <button 
               onClick={() => setIsMuted(!isMuted)}
-              className={`w-full h-12 rounded-md font-bold text-xg uppercase tracking-widest transition-all bg-zinc-900 text-white border border-zinc-800 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95
+              className={`w-full h-12 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-900 text-white border border-zinc-800 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95
               ${isMuted ? 'border-red-900/50 text-red-500 bg-red-500/5' : 'border-zinc-800 text-zinc-400 hover:text-black'}`}
               >
                 {isMuted ? (t('sound_muted') || 'Sound Muted') : (t('sound_active') || 'Sound Active')}
@@ -125,23 +128,25 @@ export default function SettingsPage({
 
           {/* 💉 계정 관리 섹션 */}
           <div className="w-full mt-12 pt-8 border-t border-zinc-800 space-y-4">
-            <p className="text-[10px] text-zinc-500 font-black uppercase ml-1 tracking-widest">Account Management</p>
+            <p className="text-[10px] text-zinc-500 font-black uppercase ml-1 tracking-widest">{t('account_management')}</p>
             
             <div className="flex flex-col gap-3">
-              {/* 비밀번호 변경 버튼 */}
+              {/* 비밀번호 변경 버튼 (이메일 가입자만) */}
+              {canChangePassword && (
               <button 
                 onClick={() => { playClickSound(); onChangePassword(); }}
                 className="w-full h-12 rounded-2xl bg-zinc-900 border border-zinc-800 text-zinc-300 font-bold text-xs uppercase hover:bg-[#FF9900] hover:text-black active:scale-95 transition-all"
               >
-                Change Password
+                {t('change_password')}
               </button>
+              )}
               
               {/* 회원 탈퇴 버튼 (위험 강조 스타일) */}
               <button 
                 onClick={() => { playClickSound(); onDeleteAccount(); }}
                 className="w-full h-12 rounded-2xl bg-red-950/10 border border-red-900 text-red-500 font-bold text-xs uppercase hover:bg-red-500 hover:text-white active:scale-95 transition-all"
               >
-                Delete Account
+                {t('delete_account')}
               </button>
             </div>
           </div>

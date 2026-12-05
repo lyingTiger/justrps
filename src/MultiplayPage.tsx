@@ -7,6 +7,7 @@ interface MultiplayPageProps {
   onJoin: (roomId: string) => void;
   playClickSound: () => void;
   t: (key: string) => string;
+  tAll: (view: any, key: string) => string; // 다른 화면 문구(모드 이름 등)
   onShowPopup: (title: string, desc: string) => void; // 팝업 제어 함수
   setCurrentRoomMode: (mode: 'normal' | 'item') => void;
 
@@ -18,7 +19,7 @@ export default function MultiplayPage({
   selectedMode, 
   onBack, 
   onJoin, 
-  playClickSound, t, 
+  playClickSound, t, tAll,
   onShowPopup, 
   setCurrentRoomMode, 
   isItemMode, 
@@ -86,6 +87,8 @@ export default function MultiplayPage({
     const reason = data?.reason;
     if (reason === 'wrong_password') onShowPopup(t('title_private_room'), t('msg_wrong_pass'));
     else if (reason === 'full') onShowPopup(t('title_active_rooms'), t('msg_room_full'));
+    else if (reason === 'banned') onShowPopup(t('btn_join'), t('msg_banned'));
+    else if (reason === 'no_room') onShowPopup(t('btn_join'), t('msg_no_room'));
     else onShowPopup(t('btn_join'), t('msg_join_failed'));
     return false;
   };
@@ -94,7 +97,7 @@ export default function MultiplayPage({
   // 💉 [방 생성] 룸 개설 로직
   // ------------------------------------------------------------------
   const handleCreateRoom = async () => {
-    if (!newRoomName.trim()) return;
+    if (!newRoomName.trim()) { onShowPopup(t('btn_create'), t('msg_room_name_empty')); return; }
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
@@ -164,13 +167,7 @@ export default function MultiplayPage({
             placeholder={t('search_placeholder')} 
             value={newRoomName}
             onChange={(e) => { 
-                  let val = e.target.value;
-                  
-                  // 💉 [핵심 수술] 8자 초과 시: 앞의 9글자 + 방금 입력한 마지막 1글자로 조합
-                  if (val.length > 8) {
-                    val = val.substring(0, 7) + val.charAt(val.length - 1);
-                  }
-                  
+                  const val = e.target.value.slice(0, 8); // 방 이름은 8자까지
                   setNewRoomName(val); 
                   setSearchName(val); 
                 }}
@@ -243,7 +240,7 @@ export default function MultiplayPage({
                     <span className="ml-2 font-black text-sm italic text-white ">{room.name}</span>
                     {room.has_password && <span className="text-[10px] opacity-40"></span>}
                   </div>
-                  <span className="ml-2 text-sm text-zinc-500 font-black uppercase tracking-tighter ">{room.mode}</span>
+                  <span className="ml-2 text-sm text-zinc-500 font-black uppercase tracking-tighter ">{tAll('modeSelect', `mode_${String(room.mode).split(' ')[0].toLowerCase()}`)}</span>
                 </div>
                 
                 <div className="flex flex-col items-end gap-1">
