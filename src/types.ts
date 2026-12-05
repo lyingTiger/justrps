@@ -55,6 +55,7 @@ export interface RemoteConfigs {
   shop_ad_free_hours: number;
   multi_item_stop_sec: number;
   multi_diff_offset: number;
+  daily_coin_cap: number; // 게임으로 하루에 받을 수 있는 최대 코인
 }
 
 export interface LobbyStats {

@@ -21,6 +21,7 @@ const DEFAULT_CONFIGS: RemoteConfigs = {
   shop_ad_free_hours: 50,
   multi_item_stop_sec: 3,
   multi_diff_offset: 0,
+  daily_coin_cap: 1000,
 };
 
 // game_configs 테이블을 불러오고, 값이 바뀌면 실시간으로 반영

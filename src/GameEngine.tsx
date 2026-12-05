@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
+import { makeRound } from './utils/gameSeed';
 
 interface GameProps {
   round: number;
@@ -18,6 +19,10 @@ interface GameProps {
   t: (key: string) => string;
   configs: any;
   onExecuteSave: (mode: string, round: number, entryTime: number) => Promise<void>;
+  seed: string;          // 서버(start_game_session)가 준 시드 → 문제 생성
+  diffOffset: number;    // 라운드별 문제 수 = 라운드 + diffOffset
+  onRoundStart: (round: number, entryTime: number) => void; // 서버 검증용 입력 기록
+  onAnswer: (idx: number) => void;
 }
 
 export default function GameEngine({ 
@@ -26,6 +31,7 @@ export default function GameEngine({
   onEarnCoin, isModalOpen, initialTime, t,
   onBackToLobby, sessionCoins,
   configs,onExecuteSave,
+  seed, diffOffset, onRoundStart, onAnswer,
 }: GameProps) {
   
   // 2. [State 초기값 수정]
@@ -46,24 +52,23 @@ export default function GameEngine({
 
   useEffect(() => {
     // 1라운드는 0초 시작, 그 외에는 현재까지 흐른 시간이 진입 시간
+    const entry = round === 1 ? 0 : playTime;
     if (round === 1) {
       setPlayTime(0);
       setEntryTime(0);
     } else {
       setEntryTime(playTime);
     }
+    onRoundStart(round, Math.round(entry * 100) / 100);
 
-    const questionNum = round + (configs?.multi_diff_offset || 2); 
-    const newAiSelect = Array.from({ length: Math.max(1, questionNum) }, () => Math.floor(Math.random() * 3));
-    setAiSelect(newAiSelect);
-
-    if (mode === 'SHUFFLE MODE' || mode === 'EXPERT MODE') {
-      const conditions = ['WIN', 'DRAW', 'LOSE'];
-      const newConditions = Array.from({ length: questionNum }, () => conditions[Math.floor(Math.random() * 3)]);
-      setTargetConditions(newConditions);
-    } else {
-      setTargetConditions(Array(questionNum).fill(mode.split(' ')[0]));
-    }
+    // 문제는 서버가 준 시드로 생성 (서버가 끝난 뒤 똑같이 다시 판정)
+    let cancelled = false;
+    setAiSelect([]);
+    makeRound(seed, round, mode, diffOffset).then(({ hands, conditions }) => {
+      if (cancelled) return;
+      setAiSelect(hands);
+      setTargetConditions(conditions);
+    });
 
     setQuestionTurn(0);
     setSolvedIndices([]);
@@ -74,7 +79,8 @@ export default function GameEngine({
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-  }, [round, mode, configs.game_difficulty_offset]);
+    return () => { cancelled = true; };
+  }, [round, mode, seed]);
 
 
   // 🚨 [신규 추가] 모달 상태에 따라 타이머를 멈추거나 다시 시작하는 로직
@@ -154,7 +160,9 @@ export default function GameEngine({
   const currentSolvedCounts = mode === 'SHUFFLE MODE' ? getCounts(satisfiedConditions) : getCounts(targetConditions.slice(0, questionTurn));
 
   const handleSelect = (idx: number) => {
+    if (aiSelect.length === 0) return; // 문제 생성 전
     playClickSound();
+    onAnswer(idx);
     
     // [1] 셔플 모드
     if (mode === 'SHUFFLE MODE') {

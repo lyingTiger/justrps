@@ -2,9 +2,10 @@ import React from 'react';
 
 interface TutorialPageProps {
   onBack: () => void;
+  dailyCoinCap: number; // game_configs.daily_coin_cap
 }
 
-export default function TutorialPage({ onBack }: TutorialPageProps) {
+export default function TutorialPage({ onBack, dailyCoinCap }: TutorialPageProps) {
   // 공통 스타일 정의
   const titleStyle = "text-sm font-black uppercase italic tracking-tight";
   const descStyle = `${titleStyle} text-zinc-500`; 
@@ -72,6 +73,21 @@ export default function TutorialPage({ onBack }: TutorialPageProps) {
               </div>
             ))}
           </div>
+        </div>
+
+        {divider}
+
+        {/* --- 04 단계: 코인 --- */}
+        <div className="flex flex-col items-center text-center space-y-3 pb-2">
+          <h4 className={`${titleStyle} text-white`}>
+            <span className="text-[#FF9900] mr-2">04</span>맞힐 때마다 코인 1개
+          </h4>
+          <div className="space-y-0.5">
+            <p className={descStyle}>게임으로 받는 코인은 하루 최대</p>
+            <p className="text-[#FF9900] text-xs font-black uppercase italic">{dailyCoinCap.toLocaleString()} 코인 (매일 자정 초기화)</p>
+            <p className={`${descStyle} pt-2`}>AI 기록은 인정되지 않습니다.</p>
+          </div>
+          <img src="/images/coin.png" alt="coin" className="w-10 h-10 object-contain mt-1" />
         </div>
       </div>
     </div>

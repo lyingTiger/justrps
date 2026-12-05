@@ -22,6 +22,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRemoteConfigs } from './hooks/useRemoteConfigs';
 import { useLanguage } from './hooks/useLanguage';
 import { useSound } from './hooks/useSound';
+import { rollRoundItem, type RoundEvent } from './utils/gameSeed';
 
 interface UserItems {
   stop: number;
@@ -251,6 +252,30 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
   // 세션 보상 저장 함수 (아이템 포함)
   const saveSessionRewards = async () => {
+    // 혼자 하기: 서버가 입력 기록을 다시 판정해서 코인·아이템 지급 (하루 상한 적용)
+    const solo = soloSessionRef.current;
+    if (solo && view === 'battle') {
+      soloSessionRef.current = null;
+      if (solo.id) {
+        const { data, error } = await supabase.rpc('sync_game_session', {
+          p_id: solo.id, p_events: soloEventsRef.current, p_action: 'finish'
+        });
+        if (error) console.error("보상 저장 실패:", error);
+        else if (!data?.ok) {
+          console.warn("기록 검증 실패:", data?.reason);
+          setMsgPopup({ isOpen: true, title: "NOTICE", desc: lang === 'ko' ? "기록을 확인할 수 없어\n보상이 지급되지 않았습니다." : "Could not verify this game.\nNo rewards were given." });
+        } else if (data.capped) {
+          setMsgPopup({ isOpen: true, title: "DAILY LIMIT", desc: lang === 'ko'
+            ? `오늘 게임 코인 한도(${configs.daily_coin_cap.toLocaleString()})에 도달해\n${data.coins_paid}코인만 지급되었습니다.`
+            : `Daily game coin limit (${configs.daily_coin_cap.toLocaleString()}) reached.\nOnly ${data.coins_paid} coins were added.` });
+        }
+        if (currentUserId) fetchUserData(currentUserId);
+      }
+      setSessionCoins(0);
+      setSessionItems({ stop: 0, switch: 0, color: 0, heal: 0 });
+      return;
+    }
+
     // 코인이나 아이템 중 하나라도 획득한 게 있을 때만 실행
     const hasItemRewards = Object.values(sessionItems).some(v => v > 0);
     if (sessionCoins <= 0 && !hasItemRewards) return;
@@ -281,6 +306,11 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   const [playCount, setPlayCount] = useState(0); 
   const [pendingBestRound, setPendingBestRound] = useState<number | null>(null); 
   const [sessionStartTime, setSessionStartTime] = useState(0); 
+  // 혼자 하기 서버 세션 (start_game_session) + 서버 검증용 입력 기록
+  type SoloSession = { id: string | null; seed: string; diffOffset: number; itemRate: number; mode: string };
+  const [soloSession, setSoloSession] = useState<SoloSession | null>(null);
+  const soloSessionRef = useRef<SoloSession | null>(null);
+  const soloEventsRef = useRef<RoundEvent[]>([]);
   const [pendingBestTime, setPendingBestTime] = useState(0);   
 
   const [canClickPopup, setCanClickPopup] = useState(false);
@@ -980,13 +1010,44 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   // ------------------------------------------------------------------
   // 💉 [게임 초기화] 라운드 및 소요 시간 세팅 초기화
   // ------------------------------------------------------------------
-  const resetGameSession = (startTime = 0) => {
-    if (startTime === 0) setRound(1);
+  const resetGameSession = () => {
+    soloSessionRef.current = null;
+    setSoloSession(null);
+    setSessionCoins(0);
+    setContinueCount(3);
+  };
+
+  // 혼자 하기 시작: 서버가 시드와 시작 라운드·시간을 정함 ('best' 최고 기록부터, 'load' 저장 불러오기)
+  const startSoloGame = async (startType: 'new' | 'best' | 'load' = 'new') => {
+    let sess: SoloSession;
+    let startRound = 1;
+    let startTime = 0;
+    if (currentUserId) {
+      const { data, error } = await supabase.rpc('start_game_session', { p_mode: selectedOption, p_start: startType });
+      if (error || !data?.ok) {
+        console.error("게임 시작 실패:", error || data?.reason);
+        setMsgPopup({ isOpen: true, title: "ERROR", desc: lang === 'ko' ? "게임을 시작하지 못했습니다.\n잠시 후 다시 시도해 주세요." : "Could not start the game." });
+        return;
+      }
+      sess = { id: data.id, seed: data.seed, diffOffset: data.diff_offset, itemRate: Number(data.item_rate), mode: data.mode };
+      startRound = data.start_round;
+      startTime = Number(data.start_time);
+    } else {
+      // 비로그인: 기록·보상 없이 로컬 시드로 플레이
+      sess = { id: null, seed: crypto.randomUUID(), diffOffset: configs.multi_diff_offset || 2, itemRate: configs.item_drop_rate, mode: selectedOption };
+    }
+    soloSessionRef.current = sess;
+    soloEventsRef.current = [];
+    setSoloSession(sess);
+    if (sess.mode !== selectedOption) setSelectedOption(sess.mode);
+    setRound(startRound);
     setSessionStartTime(startTime);
     setSessionCoins(0);
     setContinueCount(3);
     setGameKey(Date.now());
+    setView('battle');
   };
+
 
 
 
@@ -1019,15 +1080,16 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     setShowResultModal(true); 
     if (!currentUserId) return;
     try {
-      // 1. 신기록이면 저장 (서버 함수가 더 좋은 기록일 때만 저장하고 true 반환)
-      const { data: isNewRecord, error: recordError } = await supabase.rpc('update_best_score', {
-        new_round: finalRound, new_time: entryTime, target_mode: selectedOption
-      });
-      if (recordError) throw recordError;
-      if (isNewRecord) setResultData(prev => ({ ...prev, isNewRecord: true }));
-
-      // 2. 게임 로그 기록
-      await supabase.from('game_logs').insert({ user_id: currentUserId, mode: selectedOption, reached_round: finalRound, play_time: entryTime });
+      // 서버가 입력 기록을 다시 판정해서 최고 기록·게임 기록 저장
+      const solo = soloSessionRef.current;
+      if (solo?.id) {
+        const { data, error: syncError } = await supabase.rpc('sync_game_session', {
+          p_id: solo.id, p_events: soloEventsRef.current, p_action: 'record'
+        });
+        if (syncError) throw syncError;
+        if (!data?.ok) console.warn("기록 검증 실패:", data?.reason);
+        else if (data.is_new_record) setResultData(prev => ({ ...prev, isNewRecord: true }));
+      }
     } catch (err) { console.error(err); } finally {
       const newPlayCount = playCount + 1;
       setPlayCount(newPlayCount);
@@ -1079,9 +1141,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
             return;
           }
           setUserCoins(spent.coins);
-          setRound(bestRound);
-          resetGameSession(bestTime);
-          setView('battle');
+          setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+          await startSoloGame('best');
           setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }));
         }
       });
@@ -1107,11 +1168,14 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     if (!currentUserId) return;
 
     try {
-      // 1. 현재 기록 저장(덮어쓰기) + 불러오기 비용 카운트 리셋 (서버 함수)
-      const { error: saveError } = await supabase.rpc('save_game', {
-        p_mode: gameMode, p_round: gameRound, p_time: gameTime
+      // 1. 서버가 지금까지의 입력을 다시 판정해서 저장 + 불러오기 비용 카운트 리셋
+      const solo = soloSessionRef.current;
+      if (!solo?.id) throw new Error('no game session');
+      const { data, error: saveError } = await supabase.rpc('sync_game_session', {
+        p_id: solo.id, p_events: soloEventsRef.current, p_action: 'save'
       });
       if (saveError) throw saveError;
+      if (!data?.ok) throw new Error(`save rejected: ${data?.reason}`);
 
       // 3. 성공 알림 및 데이터 갱신
       fetchUserData(currentUserId);
@@ -1205,11 +1269,9 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         }
         setUserCoins(spent.coins);
         
-        // 게임 세팅 및 시작
-        setSelectedOption(save.mode);
-        setRound(save.round);
-        resetGameSession(save.entry_time);
-        setView('battle');
+        // 게임 세팅 및 시작 (시작 라운드·시간은 서버가 저장 기록에서 가져옴)
+        setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+        await startSoloGame('load');
         
         // 로컬 데이터 갱신
         fetchUserData(currentUserId);
@@ -1226,11 +1288,9 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   const handleAdContinueSuccess = () => {
     setShowAdOverlay(false);
     if (pendingBestRound !== null) {
-      setRound(pendingBestRound);
-      resetGameSession(pendingBestTime);
       setPendingBestRound(null);
       setPendingBestTime(0);
-      setView('battle');
+      startSoloGame('best');
       return;
     }
     setContinueCount(prev => prev - 1);
@@ -1353,7 +1413,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
             selectedOption={selectedOption}
             onSelectMode={(opt) => { playClickSound(); setSelectedOption(opt); localStorage.setItem('last_played_mode', opt); }}
             onBack={() => { handleLeaveAllRooms(); playClickSound(); setView('lobby'); }}
-            onStartSingle={() => { handleLeaveAllRooms(); playClickSound(); resetGameSession(); setView('battle'); }}
+            onStartSingle={() => { handleLeaveAllRooms(); playClickSound(); startSoloGame('new'); }}
             onStartMulti={() => { handleLeaveAllRooms(); playClickSound(); setView('multiplay'); }}
             onPlayFromBest={() => { handleLeaveAllRooms(); playClickSound(); handlePlayFromBest(); }}
             onLoadGame={() => { handleLeaveAllRooms(); playClickSound(); handleLoadGame(); }}
@@ -1501,11 +1561,23 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         }
 
         {view === 'tutorial' && 
-          <TutorialPage onBack={() => { playClickSound(); setView('lobby'); }} />}
+          <TutorialPage onBack={() => { playClickSound(); setView('lobby'); }} dailyCoinCap={configs.daily_coin_cap} />}
 
-        {view === 'battle' && 
+        {view === 'battle' && soloSession &&
           <GameEngine 
             key={gameKey} 
+            seed={soloSession.seed}
+            diffOffset={soloSession.diffOffset}
+            onRoundStart={(r, entry) => {
+              const events = soloEventsRef.current;
+              const last = events[events.length - 1];
+              if (last && last.r === r) { if (last.a.length === 0) last.t = entry; return; }
+              events.push({ r, t: entry, a: [] });
+            }}
+            onAnswer={(idx) => {
+              const events = soloEventsRef.current;
+              events[events.length - 1]?.a.push(idx);
+            }}
             round={round} 
             mode={selectedOption} 
             initialTime={sessionStartTime} 
@@ -1528,12 +1600,13 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
               playWhickSound(); 
               setRound(next);
               
-              // 💉 라운드 클리어 시 2% 확률로 아이템 획득 시도
-              const newItem = rollForItem();
-              if (newItem) {
-                setSessionItems(prev => ({ ...prev, [newItem]: prev[newItem] + 1 }));
-                console.log(`🎁 아이템 획득: ${newItem}`);
-              }
+              // 💉 라운드 클리어 시 아이템 추첨 (서버와 같은 시드 계산, 실제 지급은 서버가 판정)
+              rollRoundItem(soloSession.seed, next - 1, soloSession.itemRate).then(newItem => {
+                if (newItem) {
+                  setSessionItems(prev => ({ ...prev, [newItem]: prev[newItem] + 1 }));
+                  console.log(`🎁 아이템 획득: ${newItem}`);
+                }
+              });
             }}
 
 
@@ -1636,9 +1709,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         }} 
         onRetry={() => { 
           setShowResultModal(false); 
-          setRound(1); 
-          resetGameSession(0); 
-          setView('battle'); 
+          startSoloGame('new'); 
         }} 
         onLobby={() => { 
           setShowResultModal(false); 

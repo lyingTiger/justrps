@@ -38,6 +38,10 @@ npm run dev        # http://localhost:5173
   - `ensure_profile`, `claim_daily_gift`, `save_session_rewards`(한 번에 코인 1,000·아이템 종류별 10개까지), `spend_coins('continue'|'play_from_best'|'load_save')`, `save_game`, `claim_ad_reward(type)`(쿨타임 서버 확인), `update_best_score`(더 좋은 기록만 저장, 신기록이면 true)
   - 가입 선물: auth 트리거 `on_auth_user_created` → `handle_new_user()`가 프로필 생성 시 지급
 - 추천인 보상: `profiles.referral_code`(6자리 고유 코드, 설정 화면에 표시). 가입 때 입력한 코드는 `pending_referral_code`에 보관 → 메일 인증 후 첫 로그인에서 `claim_referral()`이 양쪽에 지급 (1번만, 자기 추천 불가, 추천인은 `referral_max_per_user`명까지). 금액은 `referral_bonus_coins`, `referral_bonus_items`
+- 혼자 하기 검증 (2026-12-05): 시작 시 `start_game_session(mode, 'new'|'best'|'load')`이 시드 발급(`game_sessions` 테이블) → 클라이언트는 `src/utils/gameSeed.ts`로 같은 순서 생성 → 게임오버·저장·종료 때 입력 기록(`[{r, t, a:[...]}]`)을 `sync_game_session(id, events, 'record'|'save'|'finish')`으로 보내면 서버가 처음부터 다시 판정해서 기록·저장·보상 처리
+  - 거부(`flag = 'rejected:이유'`): 라운드 순서, 남는 입력, 이어하기 초과, 한 번에 `min_answer_sec`(0.08초) 미만, 게임 시간이 실제 시간보다 김
+  - 의심 표시(`flag = 'fast'`): 평균 `flag_answer_sec`(0.2초)보다 빠름. 확인: `select * from game_sessions where flag is not null order by started_at desc`
+  - 게임 코인 하루 상한 `daily_coin_cap`(1000, 한국 시간 자정 초기화, 멀티 `save_session_rewards`도 포함). 게임 방법 화면 4단계에 안내
 - 회원 탈퇴: `delete_my_account()` (방 나가기, 기록 삭제, auth 계정 삭제)
 - `room_participants` 트리거는 `tr_room_participants_change` 하나 (AFTER INSERT OR DELETE → 함수 `handle_room_participants_change()`, SECURITY DEFINER)
   - 인원수(`rooms.current_players`) 갱신, 남은 인원 0명이면 방 삭제, 방장(`creator_id`)이 나가면 `joined_at`이 가장 이른 참가자에게 위임
@@ -70,7 +74,8 @@ npm run dev        # http://localhost:5173
 - **추천인 보상 재구현** (추천 코드 방식), **회원 탈퇴 동작하게 수정**, **얼음 효과음** `public/sound/ice.wav` 추가 (`useSound`의 `playIceSound`, 음소거·볼륨 적용)
 
 ## 알려진 문제
-- 게임 진행이 클라이언트라 점수·획득 코인 조작은 완전히 막을 수 없음 (서버 함수가 한 번에 저장할 수 있는 양만 제한)
+- **검증 2단계 남음 (배포 후)**: 예전 경로가 아직 열려 있음 → 클라이언트의 `update_best_score`, 예전 `save_game(text,int,double)` 실행 권한과 `game_logs` 직접 INSERT 회수. 회수하면 멀티 방 혼자 연습 게임은 혼자 하기 랭킹에 반영되지 않음
+- 멀티플레이는 아직 검증 없음 (보상은 `save_session_rewards`의 1회 상한 + 하루 상한만). 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응
 
 ## 다음 할 일
 - [ ] (선택) 나머지 상태·로직을 훅으로 나누기: `useRoomParticipants`(중간), `useAuth`/`useUserData`, `useGameSession`(높음, 서로 얽혀 있음)
