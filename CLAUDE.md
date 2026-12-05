@@ -42,6 +42,7 @@ npm run dev        # http://localhost:5173
 - `room_participants` 트리거는 `tr_room_participants_change` 하나 (AFTER INSERT OR DELETE → 함수 `handle_room_participants_change()`, SECURITY DEFINER)
   - 인원수(`rooms.current_players`) 갱신, 남은 인원 0명이면 방 삭제, 방장(`creator_id`)이 나가면 `joined_at`이 가장 이른 참가자에게 위임
   - 클라이언트도 마지막 사람이 나갈 때 `rooms`를 직접 DELETE함 (`room_participants`는 ON DELETE CASCADE)
+- 코인·아이템·기록은 **서버 함수로만** 바뀜 (`profiles`·`mode_records` 직접 쓰기 불가)
 - `room_participants` 수정 권한: **본인 행만**. 다른 참가자 행을 바꾸는 일은 서버 함수로만
   - `use_item(p_room_id, p_item_type)`: 같은 방·아이템전 확인 → 아이템 1개 차감 → 1등이면 나머지 전원, 아니면 1등에게 `effect_type` 기록. 상대가 없으면 공격 아이템은 차감 안 함(`used: false`)
   - `mark_player_left(p_room_id, p_user_id)`: 게임 중 연결이 끊긴 참가자를 방장만 탈락 처리
@@ -64,11 +65,12 @@ npm run dev        # http://localhost:5173
 - **보안 1단계**: 남의 코인·아이템을 바꿀 수 있던 함수에 본인 확인 추가, `anon` 실행 권한 회수, 아이템 공격과 이탈 처리를 서버 함수로 옮기고 넓은 수정 정책 삭제 (마이그레이션 `secure_coin_item_rpcs_and_add_use_item`, `add_mark_player_left`, `drop_broad_room_participants_update_policy`). 혼자 남았을 때 힐이 차감되지 않던 버그도 수정
 
 - **보안 2단계 (서버 함수 전환)**: 코인·아이템·기록 변경을 서버 함수로 옮김. 가입 선물이 지급되지 않던 문제, 이어하기 코인이 DB에서 차감되지 않던 문제, `update_best_score` 충돌 에러, `game_logs`에 남의 id로 기록 가능하던 문제 수정
+- **보안 2단계 마무리 (직접 쓰기 권한 닫기)**: `profiles`는 `display_name`, `last_selected_option`, `last_is_item_mode`, `updated_at`만 직접 수정 가능 (생성·삭제 불가), `mode_records`는 읽기만, 예전 함수 `add_coins_batch`·`update_user_items`·`increment_coin` 실행 권한 회수, 중복 정책 정리 (마이그레이션 `lock_down_profiles_and_mode_records`)
 - **가입 선물 소급 지급**: 2026-12-05 이전 가입자 18명 전원에게 300코인 + 아이템 3세트 지급 (예전에 받은 사람은 중복)
 - **추천인 보상 재구현** (추천 코드 방식), **회원 탈퇴 동작하게 수정**, **얼음 효과음** `public/sound/ice.wav` 추가 (`useSound`의 `playIceSound`, 음소거·볼륨 적용)
 
 ## 알려진 문제
-- **보안 2단계 마무리 남음**: 클라이언트는 서버 함수로 바꿨지만, `profiles`의 직접 UPDATE/INSERT 권한과 `mode_records` 직접 쓰기, 예전 함수(`add_coins_batch`, `update_user_items`, `increment_coin`)는 아직 열려 있음. 새 코드 배포 후 닫을 것 (`profiles`는 `display_name`, `last_selected_option`, `last_is_item_mode`, `updated_at`만 허용). 게임 진행이 클라이언트라 점수 조작은 완전히 막을 수 없음
+- 게임 진행이 클라이언트라 점수·획득 코인 조작은 완전히 막을 수 없음 (서버 함수가 한 번에 저장할 수 있는 양만 제한)
 
 ## 다음 할 일
 - [ ] (선택) 나머지 상태·로직을 훅으로 나누기: `useRoomParticipants`(중간), `useAuth`/`useUserData`, `useGameSession`(높음, 서로 얽혀 있음)
