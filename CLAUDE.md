@@ -71,10 +71,11 @@ npm run dev        # http://localhost:5173
 - **보안 2단계 (서버 함수 전환)**: 코인·아이템·기록 변경을 서버 함수로 옮김. 가입 선물이 지급되지 않던 문제, 이어하기 코인이 DB에서 차감되지 않던 문제, `update_best_score` 충돌 에러, `game_logs`에 남의 id로 기록 가능하던 문제 수정
 - **보안 2단계 마무리 (직접 쓰기 권한 닫기)**: `profiles`는 `display_name`, `last_selected_option`, `last_is_item_mode`, `updated_at`만 직접 수정 가능 (생성·삭제 불가), `mode_records`는 읽기만, 예전 함수 `add_coins_batch`·`update_user_items`·`increment_coin` 실행 권한 회수, 중복 정책 정리 (마이그레이션 `lock_down_profiles_and_mode_records`)
 - **가입 선물 소급 지급**: 2026-12-05 이전 가입자 18명 전원에게 300코인 + 아이템 3세트 지급 (예전에 받은 사람은 중복)
+- **멀티 오답 게임오버 버그**: 커밋 `f271b9d`에서 오답 처리가 연출 함수로 바뀌며 DB 탈락 표시와 기록 저장이 빠졌던 것 복구. 멀티 방에 처음부터 혼자 시작한 연습 게임은 `start_game_session`/`sync_game_session`으로 검증해서 혼자 하기 랭킹에 반영
 - **추천인 보상 재구현** (추천 코드 방식), **회원 탈퇴 동작하게 수정**, **얼음 효과음** `public/sound/ice.wav` 추가 (`useSound`의 `playIceSound`, 음소거·볼륨 적용)
 
 ## 알려진 문제
-- **검증 2단계 남음 (배포 후)**: 예전 경로가 아직 열려 있음 → 클라이언트의 `update_best_score`, 예전 `save_game(text,int,double)` 실행 권한과 `game_logs` 직접 INSERT 회수. 회수하면 멀티 방 혼자 연습 게임은 혼자 하기 랭킹에 반영되지 않음
+- **검증 2단계 남음 (배포 후)**: 예전 경로가 아직 열려 있음 → 클라이언트의 `update_best_score`, 예전 `save_game(text,int,double)` 실행 권한과 `game_logs` 직접 INSERT 회수 (새 코드는 셋 다 안 씀)
 - 멀티플레이는 아직 검증 없음 (보상은 `save_session_rewards`의 1회 상한 + 하루 상한만). 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응
 
 ## 다음 할 일

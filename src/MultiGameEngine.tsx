@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
 import MultiResultModal from './MultiResultModal'; 
+import { makeRound, type RoundEvent } from './utils/gameSeed';
 
 interface MultiGameProps {
   roomId: string;
@@ -308,6 +309,10 @@ export default function MultiGameEngine({
   // 멀티플레이도 '라운드 진입 시간'을 기준으로 기록
   const roundEntryTimeRef = useRef(0);
 
+  // 방에 혼자 시작한 연습 게임: 서버 세션 시드로 문제를 만들고 입력을 기록 → 탈락 때 서버가 판정해서 혼자 하기 랭킹에 반영
+  const practiceRef = useRef<{ id: string; seed: string; diffOffset: number } | null>(null);
+  const practiceEventsRef = useRef<RoundEvent[]>([]);
+
 
 
   // 💉 현재 라운드에서 '사용 예약'한 아이템 상태
@@ -565,7 +570,21 @@ export default function MultiGameEngine({
                     roundEntryTimeRef.current = me.play_time || 0; 
 
                     if (me.is_dead) setIsEliminated(true);
-                    else startNewRound(savedRound, safeSeed, safeMode, true); 
+                    else {
+                      // 처음부터 혼자 시작하는 판이면 연습 게임 검증 세션 시작
+                      if (savedRound === 1) {
+                        const { count } = await supabase.from('room_participants')
+                          .select('user_id', { count: 'exact', head: true }).eq('room_id', roomId);
+                        if (count === 1) {
+                          const { data: sess, error: sessError } = await supabase.rpc('start_game_session', { p_mode: safeMode, p_start: 'new' });
+                          if (!sessError && sess?.ok) {
+                            practiceRef.current = { id: sess.id, seed: sess.seed, diffOffset: sess.diff_offset };
+                            practiceEventsRef.current = [];
+                          } else console.warn("연습 게임 세션 시작 실패:", sessError || sess?.reason);
+                        }
+                      }
+                      startNewRound(savedRound, safeSeed, safeMode, true);
+                    }
                 } else {
                     startNewRound(1, safeSeed, safeMode);
                 }
@@ -609,6 +628,23 @@ export default function MultiGameEngine({
     // ⏱️ 라운드 시작 시점의 시간을 '진입 시간'으로 저장
     if (newRound === 1) roundEntryTimeRef.current = 0;
     else roundEntryTimeRef.current = playTime;
+
+    const practice = practiceRef.current;
+    if (practice) {
+      practiceEventsRef.current.push({ r: newRound, t: Math.round(roundEntryTimeRef.current * 100) / 100, a: [] });
+      setAiSelect([]);
+      makeRound(practice.seed, newRound, mode || 'WIN MODE', practice.diffOffset).then(({ hands, conditions }) => {
+        if (myRoundRef.current !== newRound) return;
+        setAiSelect(hands);
+        setTargetConditions(conditions);
+      });
+      setQuestionTurn(0);
+      setSolvedIndices([]);
+      setSatisfiedConditions([]);
+      setIsMemoryPhase(true);
+      setIsCleared(false);
+      return;
+    }
 
     const roundSeed = seed + newRound; 
     const seededRandom = (s: number) => () => {
@@ -682,7 +718,12 @@ export default function MultiGameEngine({
   // 입력 처리
   const handleSelect = async (idx: number) => {
     if (isEliminated || isCleared || showResult) return;
+    if (aiSelect.length === 0) return; // 문제 생성 전
     playClickSound();
+    if (practiceRef.current) {
+      const events = practiceEventsRef.current;
+      events[events.length - 1]?.a.push(idx);
+    }
 
     let isRoundClear = false;
     let isCorrectAnswer = false; // ✨ 이 변수를 판정의 주인공으로 사용합니다.
@@ -741,6 +782,10 @@ export default function MultiGameEngine({
       
       // ✨ 1초간 "GAME OVER" 연출 후 결과창으로 이동
       handleLocalGameOver(); 
+      // 탈락 표시(상대 화면·게임 종료 판정용)와 기록 저장
+      setIsEliminated(true);
+      updateMyStatus(myRoundRef.current, false, roundEntryTimeRef.current, true);
+      saveRecordToLeaderboard(myRoundRef.current, roundEntryTimeRef.current);
       return;
     }
 
@@ -809,16 +854,16 @@ export default function MultiGameEngine({
               mode: mode
           });
 
-          // 🔥 [추가] 혼자 플레이했다면(참가자 1명), 싱글 랭킹에도 도전!
-          if (participants.length === 1) 
-          {
-               console.log("혼자 플레이했으므로 싱글 랭킹 갱신 시도...");
-             
-             // 더 좋은 기록일 때만 서버 함수가 저장 (싱글플레이와 동일)
-             const { data: isNewRecord } = await supabase.rpc('update_best_score', {
-                new_round: finalRound, new_time: time, target_mode: mode
+          // 🔥 혼자 시작한 연습 게임이면 서버가 입력을 다시 판정해서 혼자 하기 랭킹에 반영
+          const practice = practiceRef.current;
+          if (practice) {
+             practiceRef.current = null;
+             const { data, error } = await supabase.rpc('sync_game_session', {
+                p_id: practice.id, p_events: practiceEventsRef.current, p_action: 'record'
              });
-             if (isNewRecord) console.log("🎉 멀티 연습게임으로 싱글 랭킹 갱신 완료!");
+             if (error) console.error("연습 게임 기록 실패:", error);
+             else if (!data?.ok) console.warn("연습 게임 기록 검증 실패:", data?.reason);
+             else if (data.is_new_record) console.log("🎉 멀티 연습게임으로 싱글 랭킹 갱신 완료!");
           } else {
               console.log(`🎮 멀티플레이 종료 (참가자: ${participants.length}명). 공격/수비 전적을 정산합니다.`);
           }
