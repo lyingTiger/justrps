@@ -31,19 +31,21 @@ npm run dev        # http://localhost:5173
 ## Supabase 구조
 - 테이블: `profiles`(코인, 아이템, play_count 등), `rooms`, `room_participants`, `room_bans`, `game_records`, `game_logs`, `mode_records`, `game_saves`, `game_configs`(원격 설정, 예: ad_frequency), `site_stats`, `visitor_logs`
 - RPC: `increment_play_count(user_id)` → 광고 빈도 계산용 (정상 동작), `add_coins_batch`, `update_user_items`, `update_best_score`, `update_multiplay_result`, `get_user_stats`, `handle_referral_bonus`, `increment_visitor` 등
-- `room_participants`의 DELETE/INSERT 트리거가 **중복으로 4개** 걸려 있음 (2026-12-05에 `on_participant_leave` 삭제 후): `tr_handle_exit`, `tr_sync_and_clean_rooms`, `tr_update_room_stats`, `trigger_update_room_info` → 하나로 정리할 필요가 있음
+- `room_participants` 트리거는 `tr_room_participants_change` 하나 (AFTER INSERT OR DELETE → 함수 `handle_room_participants_change()`, SECURITY DEFINER)
+  - 인원수(`rooms.current_players`) 갱신, 남은 인원 0명이면 방 삭제, 방장(`creator_id`)이 나가면 `joined_at`이 가장 이른 참가자에게 위임
+  - 클라이언트도 마지막 사람이 나갈 때 `rooms`를 직접 DELETE함 (`room_participants`는 ON DELETE CASCADE)
 
 ## 해결된 문제 (2026-12-05)
 - **방 나가기 실패 / 빈 방이 로비에 남음**: 트리거 `on_participant_leave`(함수 `handle_participant_leave()`)가 없는 칼럼 `rooms.created_by`를 참조해서 `room_participants` DELETE가 400 에러로 취소되던 문제
   - 마이그레이션 `drop_on_participant_leave_trigger`로 트리거 삭제 (빈 방 삭제와 방장 위임은 남은 트리거가 처리)
   - 남아 있던 빈 방 "01", "claudett" 정리 완료
   - 이후 `created_by` 에러 없음. 로컬에서 방 만들기 → 한 판 → 나가기 테스트 정상 (방, 참가자 기록 모두 삭제됨)
-  - 함수 `handle_participant_leave()`는 DB에 남아 있음 (쓰이지 않음, 아래 7번 때 함께 삭제)
 - 광고 로직(`checkAndShowAd`): 2026-02-28에 작성, 2026-12-05에 로컬 테스트 후 커밋
+- **중복 트리거 정리**: 같은 일을 하던 트리거 4개(`tr_handle_exit`, `tr_sync_and_clean_rooms`, `tr_update_room_stats`, `trigger_update_room_info`)와 함수 5개(`handle_participant_leave` 포함)를 마이그레이션 `consolidate_room_participants_triggers`로 트리거 1개·함수 1개로 합침
+  - 롤백 트랜잭션 테스트로 인원수 갱신, 방장 위임, 빈 방 삭제 확인
 
 ## 다음 할 일
-- [ ] 7. `room_participants`의 중복 트리거 4개를 하나로 정리 (+ 안 쓰는 함수 `handle_participant_leave()` 삭제)
-- [ ] 8. `App.tsx`(100KB)를 화면별 파일로 나누기
+- [ ] `App.tsx`(100KB)를 화면별 파일로 나누기
 
 ## 개발 서버
 - `.claude/launch.json`에 `dev` 설정 있음 (`npm run dev`, 5173 포트가 사용 중이면 다른 포트로 열림)
