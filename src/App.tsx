@@ -613,7 +613,7 @@ const [referrerName, setReferrerName] = useState('');
 
 
   // ------------------------------------------------------------------
-  // 💉 [보안] 10분 미활동 시 자동 로그아웃 감시 로직
+  // 💉 [보안] 미활동 시(game_configs.auto_logout_limit, 기본 30분) 자동 로그아웃 감시 로직
   // ------------------------------------------------------------------
   useEffect(() => {
     if (!isLoggedIn) return;
@@ -640,7 +640,7 @@ const [referrerName, setReferrerName] = useState('');
 
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        checkTimeout(); // 10분 뒤에 시차 체크 실행
+        checkTimeout(); // 제한 시간 뒤에 시차 체크 실행
       }, LIMIT);
     };
 
@@ -648,7 +648,7 @@ const [referrerName, setReferrerName] = useState('');
     const handleVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         console.log("📱 앱 복귀 감지: 시차를 확인합니다.");
-        checkTimeout(); // 돌아온 즉시 "나 없는 동안 10분 지났나?" 확인
+        checkTimeout(); // 돌아온 즉시 "나 없는 동안 제한 시간 지났나?" 확인
       }
     };
 
@@ -1477,72 +1477,37 @@ const [referrerName, setReferrerName] = useState('');
 
 
             // 💉 아이템 사용 시 실제 차감 로직
+            // 차감·공격 대상 선정·효과 기록은 서버 함수 use_item이 한 번에 처리
+            // (1등이면 나머지 전원, 아니면 1등만 공격 / 상대가 없으면 공격 아이템은 차감 안 함)
             onUseItem={async (itemType) => {
-              // 🔍 [디버깅 로그 추가] 현재 인식하고 있는 참가자 명단 확인
-              console.log("🛠️ 아이템 발사 시도. 현재 인식된 참가자 수:", participants?.length);
-              console.table(participants?.map(p => ({ ID: p.user_id, Round: p.current_round })));
+              if (!currentUserId || !currentRoomId) return;
 
-              if (!currentUserId || !currentRoomId || !participants || participants.length < 2) {
-                // 💉 참가자가 2명 미만이면 공격 로직을 타지 않도록 되어 있습니다.
+              // 공격 아이템은 상대가 있을 때만 (힐은 혼자여도 사용 가능)
+              const hasOpponent = (participants?.length || 0) >= 2;
+              if (itemType !== 'heal' && !hasOpponent) {
                 console.warn("⚠️ 공격 중단: 상대방이 명단에 없거나 혼자 있습니다.");
-                
-                // 만약 힐(Heal) 아이템이라면 혼자여도 작동해야 하므로 분기 처리
-                if (itemType === 'heal') {
-                  console.log("🩹 힐 아이템은 혼자여도 사용 가능합니다.");
-                  // ... 힐 로직 실행
-                }
-                return; 
+                return;
               }
 
-              // 1. 즉시 로컬 UI 차감 (취소 불가)
+              // 1. 즉시 로컬 UI 차감
               setUserItems(prev => ({
                 ...prev,
                 [itemType]: Math.max(0, prev[itemType as keyof UserItems] - 1)
-            }));
-            
-            try {
-              // 2. DB 차감 (RPC 호출) 
-              const { error: rpcError } = await supabase.rpc('update_user_items', {
-                target_user_id: currentUserId,
-                stop_inc: itemType === 'stop' ? -1 : 0,
-                switch_inc: itemType === 'switch' ? -1 : 0,
-                color_inc: itemType === 'color' ? -1 : 0,
-                heal_inc: itemType === 'heal' ? -1 : 0
+              }));
+
+              // 2. 서버에서 차감 + 공격
+              const { data, error } = await supabase.rpc('use_item', {
+                p_room_id: currentRoomId,
+                p_item_type: itemType
               });
 
-              if (rpcError) throw rpcError;
-
-              // 🔥 [핵심 타겟팅 로직]
-              if (itemType !== 'heal') {
-                // 1등 찾기 (가장 높은 라운드)
-                const sorted = [...participants].sort((a, b) => (b.current_round || 0) - (a.current_round || 0));
-                const leaderId = sorted[0]?.user_id;
-                const isMeLeader = leaderId === currentUserId;
-
-                console.log(`🎯 타겟 분석 - 내 ID: ${currentUserId}, 1등 ID: ${leaderId}, 나는 1등?: ${isMeLeader}`);
-
-                let query = supabase.from('room_participants').update({ 
-                  effect_type: itemType, 
-                  effect_at: new Date().toISOString() 
-                }).eq('room_id', currentRoomId);
-
-                // 타겟 분기
-                if (isMeLeader) {
-                  query = query.neq('user_id', currentUserId); // 나 빼고 모두
-                  console.log("📢 1등의 광역 공격 발사!");
-                } else {
-                  query = query.eq('user_id', leaderId); // 1등만 저격
-                  console.log(`🎯 추격자의 저격 공격 발사! (대상: ${leaderId})`);
-                }
-
-                const { error: updateError, data } = await query.select();
-                if (updateError) console.error("📡 DB 업데이트 실패:", updateError);
-                else console.log("✅ DB 업데이트 성공 (수정된 행):", data);
+              if (error || data?.used === false) {
+                if (error) console.error("🏥 아이템 처리 중 오류 발생:", error);
+                fetchUserData(currentUserId); // 실제 보유 수량으로 되돌리기
+              } else {
+                console.log(`✅ ${itemType} 사용 완료:`, data);
               }
-            } catch (e) {
-              console.error("🏥 아이템 처리 중 오류 발생:", e);
-            }
-          }}
+            }}
 
 
             playIceSound={playIceSound}

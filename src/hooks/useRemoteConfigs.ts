@@ -9,7 +9,7 @@ const DEFAULT_CONFIGS: RemoteConfigs = {
   daily_gift_item_count: 1,
   item_drop_rate: 0.02,
   ad_interstitial_freq: 5,
-  auto_logout_limit: 600000,
+  auto_logout_limit: 1800000, // 30분
   popup_click_delay: 500,
   result_continue_cost: 50,
   result_continue_max: 3,
