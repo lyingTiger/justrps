@@ -35,13 +35,13 @@ npm run dev        # http://localhost:5173
 - 테이블: `profiles`(코인, 아이템, play_count 등), `rooms`, `room_participants`, `room_bans`, `game_records`, `game_logs`, `mode_records`, `game_saves`, `game_configs`(원격 설정, 예: ad_frequency), `site_stats`, `visitor_logs`
 - RPC: `increment_play_count(user_id)` → 광고 빈도 계산용 (본인 것만), `update_multiplay_result`, `get_user_stats`, `increment_visitor` 등
 - 코인·아이템·기록 서버 함수 (2026-12-05, 전부 SECURITY DEFINER, 본인 계정만, 금액은 `game_configs`에서 읽음 → 내부 함수 `_cfg`)
-  - `ensure_profile`, `claim_daily_gift`, `save_session_rewards`(한 번에 코인 1,000·아이템 종류별 10개까지), `spend_coins('continue'|'play_from_best'|'load_save')`, `save_game`, `claim_ad_reward(type)`(쿨타임 서버 확인), `update_best_score`(더 좋은 기록만 저장, 신기록이면 true, 클라이언트 실행 불가 — 서버 함수 안에서만)
+  - `ensure_profile`, `claim_daily_gift`, `save_session_rewards`(예전 함수, 클라이언트 실행 불가), `spend_coins('continue'|'play_from_best'|'load_save')`, `save_game`, `claim_ad_reward(type)`(쿨타임 서버 확인), `update_best_score`(더 좋은 기록만 저장, 신기록이면 true, 클라이언트 실행 불가 — 서버 함수 안에서만)
   - 가입 선물: auth 트리거 `on_auth_user_created` → `handle_new_user()`가 프로필 생성 시 지급
 - 추천인 보상: `profiles.referral_code`(6자리 고유 코드, 설정 화면에 표시). 가입 때 입력한 코드는 `pending_referral_code`에 보관 → 메일 인증 후 첫 로그인에서 `claim_referral()`이 양쪽에 지급 (1번만, 자기 추천 불가, 추천인은 `referral_max_per_user`명까지). 금액은 `referral_bonus_coins`, `referral_bonus_items`
 - 혼자 하기 검증 (2026-12-05): 시작 시 `start_game_session(mode, 'new'|'best'|'load')`이 시드 발급(`game_sessions` 테이블) → 클라이언트는 `src/utils/gameSeed.ts`로 같은 순서 생성 → 게임오버·저장·종료 때 입력 기록(`[{r, t, a:[...]}]`)을 `sync_game_session(id, events, 'record'|'save'|'finish')`으로 보내면 서버가 처음부터 다시 판정해서 기록·저장·보상 처리
   - 거부(`flag = 'rejected:이유'`): 라운드 순서, 남는 입력, 이어하기 초과, 한 번에 `min_answer_sec`(0.08초) 미만, 게임 시간이 실제 시간보다 김
   - 의심 표시(`flag = 'fast'`): 평균 `flag_answer_sec`(0.2초)보다 빠름. 확인: `select * from game_sessions where flag is not null order by started_at desc`
-  - 게임 코인 하루 상한 `daily_coin_cap`(1000, 한국 시간 자정 초기화, 멀티 `save_session_rewards`도 포함). 게임 방법 화면 4단계에 안내
+  - 게임 코인 하루 상한 `daily_coin_cap`(1000, 한국 시간 자정 초기화, 혼자·멀티 모두 포함). 게임 방법 화면 4단계에 안내
 - 회원 탈퇴: `delete_my_account()` (방 나가기, 기록 삭제, auth 계정 삭제)
 - `room_participants` 트리거는 `tr_room_participants_change` 하나 (AFTER INSERT OR DELETE → 함수 `handle_room_participants_change()`, SECURITY DEFINER)
   - 인원수(`rooms.current_players`) 갱신, 남은 인원 0명이면 방 삭제, 방장(`creator_id`)이 나가면 `joined_at`이 가장 이른 참가자에게 위임
@@ -78,14 +78,13 @@ npm run dev        # http://localhost:5173
 - **한 계정 한 곳 접속**: 로그인 직후(이메일은 바로, 구글·카카오는 `pending_signout_others` 표시로 복귀 후) `signOut({ scope: 'others' })`. 끊긴 쪽은 1분마다 `getUser()` 실패를 보고 게임이 끝난 뒤 로그아웃 팝업
 - **검증 2단계 (예전 경로 닫기)**: `update_best_score`, 예전 `save_game(text,int,double)` 실행 권한과 `game_logs` 직접 INSERT 회수 (마이그레이션 `close_old_unverified_record_paths`). 기록·저장·게임 로그는 이제 `sync_game_session`(서버 함수 안)으로만 남음
 
-- **멀티 게임 서버 검증**: 방장이 `start_multi_game(room_id)`로 시작 → 서버가 `room_games`에 시드 발급 → 참가자마다 `start_game_session(mode, 'multi', room_id)`(같은 판이면 같은 세션 반환) → 끝날 때 `sync_game_session(... 'finish')`가 다시 판정해서 코인·아이템 지급. 방 게임은 오답 뒤 입력 거부, 저장 불가, 혼자 하기 랭킹·`game_logs`에는 반영 안 함. 방에 혼자면 기존처럼 연습 게임(`'new'`). 서버 세션이 없는 판은 보상 없음
+- **멀티 게임 서버 검증**: 방장이 `start_multi_game(room_id)`로 시작 → 서버가 `room_games`에 시드 발급 → 참가자마다 `start_game_session(mode, 'multi', room_id)`(같은 판이면 같은 세션 반환) → 끝날 때 `sync_game_session(... 'finish')`가 다시 판정해서 코인·아이템 지급. 방 게임은 오답 뒤 입력 거부, 저장 불가, 혼자 하기 랭킹·`game_logs`에는 반영 안 함. 방에 혼자면 기존처럼 연습 게임(`'new'`). 서버 세션이 없는 판은 보상 없음. 예전 `save_session_rewards`(클라이언트가 보낸 코인 수를 지급)는 실행 권한 회수 (마이그레이션 `revoke_save_session_rewards`) → 게임 코인·아이템은 `sync_game_session`으로만 지급
 - **로그아웃**: `signOut({ scope: 'local' })`로 이 기기만 로그아웃
 
 ## 알려진 문제
 - 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응
 
 ## 다음 할 일
-- [ ] 멀티 검증 배포 후: `save_session_rewards` 실행 권한 회수 (새 코드는 안 씀)
 - [ ] (선택) 나머지 상태·로직을 훅으로 나누기: `useAuth`/`useUserData`, `useGameSession`(높음, 서로 얽혀 있음)
 
 ## 개발 서버
