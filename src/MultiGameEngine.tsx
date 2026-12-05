@@ -781,8 +781,9 @@ export default function MultiGameEngine({
 
       if (isCorrect) {
         isCorrectAnswer = true; // ✨ 정답 확인
+        // 마지막 문제도 넘겨서 주황 테두리가 남지 않게 함 (라운드 클리어 연출 1초 동안)
         if (questionTurn + 1 === aiSelect.length) isRoundClear = true;
-        else setQuestionTurn(prev => prev + 1);
+        setQuestionTurn(prev => prev + 1);
       } else {
         isCorrectAnswer = false; // ✨ 오답 확인
       }
@@ -1113,11 +1114,12 @@ export default function MultiGameEngine({
           <div className="flex flex-wrap justify-center gap-3">
             {aiSelect.map((hand, i) => {
               const isSolved = mode === 'SHUFFLE MODE' ? solvedIndices.includes(i) : i < questionTurn;
-              const isCurrent = (i === questionTurn && !isMemoryPhase);
+              const isCurrent = (i === questionTurn && !isMemoryPhase && !isCleared);
               const showDetails = isMemoryPhase || isSolved;
               
               return (
-                <div key={i} className="relative flex flex-col items-center">
+                // 라운드마다 새 카드로 그림 (iPhone 사파리에서 이전 라운드 테두리 흔적이 남던 문제)
+                <div key={`${currentRound}-${i}`} className="relative flex flex-col items-center">
                   {/* 익스퍼트 모드 조건 UI (고정 영역 아래로 스크롤되도록 z-index 조절) */}
                   {isCurrent && mode === 'EXPERT MODE' && (
                     <span className="w-10 h-10 flex items-center justify-center shrink-0 aspect-square absolute rounded-full bg-black/50 -top-2 text-base font-black text-[#FF9900] -m-7 z-20">
