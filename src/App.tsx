@@ -23,6 +23,10 @@ import { useRemoteConfigs } from './hooks/useRemoteConfigs';
 import { useLanguage } from './hooks/useLanguage';
 import { useSound } from './hooks/useSound';
 import { useVersionCheck } from './hooks/useVersionCheck';
+import { useRoomParticipants } from './hooks/useRoomParticipants';
+import { useIdleLogout } from './hooks/useIdleLogout';
+import { useVisitorStats } from './hooks/useVisitorStats';
+import { useSessionKickCheck } from './hooks/useSessionKickCheck';
 import { rollRoundItem, type RoundEvent, type MultiSession } from './utils/gameSeed';
 
 interface UserItems {
@@ -67,7 +71,6 @@ export default function App() {
   const [userCoins, setUserCoins] = useState(parseInt(localStorage.getItem('cached_coins') || '0'));
   const [showResultModal, setShowResultModal] = useState(false);
   const [showAdOverlay, setShowAdOverlay] = useState(false);
-  const [visitorStats, setVisitorStats] = useState({ today: 0, total: 0 });
   const lastFetchedId = useRef<string | null>(null);
   const [isSettingsMenuOpen, setIsSettingsMenuOpen] = useState(false);
   const [showAdLoading, setShowAdLoading] = useState(false);
@@ -80,7 +83,6 @@ export default function App() {
   const [userItems, setUserItems] = useState<UserItems>({ stop: 0, switch: 0, color: 0, heal: 0 });
   const [sessionItems, setSessionItems] = useState<UserItems>({ stop: 0, switch: 0, color: 0, heal: 0 });
 
-  const lastActivityTimeRef = useRef(Date.now()); // 💉 마지막 활동 시각 타임스탬프
 
   // 💉 [상태 추가] 이어하기 횟수 관리용
   const [loadCount, setLoadCount] = useState(0);
@@ -175,7 +177,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   
   const [currentRoomId, setCurrentRoomId] = useState<string | null>(null); 
   // 💉 [신규 추가] 현재 방에 참여 중인 유저들의 목록을 저장합니다.
-  const [participants, setParticipants] = useState<any[]>([]);
+  const participants = useRoomParticipants(currentRoomId);
   
   const [selectedOption, setSelectedOption] = useState<string>(
     localStorage.getItem('last_played_mode') || 'DRAW MODE'
@@ -193,39 +195,6 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
 
   // ------------------------------------------------------------------
-  // 💉 방 참가자 명단을 가져오고 실시간으로 업데이트하는 로직
-  // ------------------------------------------------------------------
-  useEffect(() => {
-    if (!currentRoomId) return;
-
-    // 1. 초기 명단 불러오기
-    const fetchParticipants = async () => {
-      const { data } = await supabase
-        .from('room_participants')
-        .select('*')
-        .eq('room_id', currentRoomId);
-      
-      if (data) setParticipants(data);
-    };
-
-    fetchParticipants();
-
-    // 2. 실시간 변화 감지 (누군가 라운드를 올리거나 아이템을 썼을 때)
-    const channel = supabase
-      .channel(`room_sync_${currentRoomId}`)
-      .on('postgres_changes', { 
-        event: '*', 
-        schema: 'public', 
-        table: 'room_participants', 
-        filter: `room_id=eq.${currentRoomId}` 
-      }, (payload) => {
-        // 💉 변화가 생기면 명단을 다시 불러와 participants 상태를 갱신합니다.
-        fetchParticipants();
-      })
-      .subscribe();
-
-    return () => { supabase.removeChannel(channel); };
-  }, [currentRoomId]);
 
 
 
@@ -623,59 +592,9 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
 
   // ------------------------------------------------------------------
-  // 💉 [보안] 미활동 시(game_configs.auto_logout_limit, 기본 30분) 자동 로그아웃 감시 로직
+  // 💉 [보안] 미활동 시 자동 로그아웃 (src/hooks/useIdleLogout)
   // ------------------------------------------------------------------
-  useEffect(() => {
-    if (!isLoggedIn) return;
-
-    let timer: NodeJS.Timeout;
-    const LIMIT = configs.auto_logout_limit;
-
-    // 💉 [핵심 함수] 실제 시차를 계산하여 로그아웃 여부 판정
-    const checkTimeout = () => {
-      const now = Date.now();
-      const gap = now - lastActivityTimeRef.current;
-
-      if (gap >= LIMIT) {
-        console.log(`💤 [보안] ${Math.round(gap / 1000)}초간 활동이 없어 로그아웃됩니다.`);
-        handleLogout();
-        return true;
-      }
-      return false;
-    };
-
-    const resetTimer = () => {
-      // 💉 사용자가 움직이면 현재 시각을 타임스탬프에 박아넣습니다.
-      lastActivityTimeRef.current = Date.now(); 
-
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        checkTimeout(); // 제한 시간 뒤에 시차 체크 실행
-      }, LIMIT);
-    };
-
-    // 💉 [복귀 감지] 백그라운드(모바일 홈 화면 등)에서 돌아온 순간 실행
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible') {
-        console.log("📱 앱 복귀 감지: 시차를 확인합니다.");
-        checkTimeout(); // 돌아온 즉시 "나 없는 동안 제한 시간 지났나?" 확인
-      }
-    };
-
-    const events = ['mousemove', 'click', 'keydown', 'touchstart', 'scroll'];
-    events.forEach(event => document.addEventListener(event, resetTimer));
-    
-    // 💉 브라우저 탭 활성화 상태 변경 이벤트 리스너 추가
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    resetTimer(); // 초기 실행
-
-    return () => {
-      if (timer) clearTimeout(timer);
-      events.forEach(event => document.removeEventListener(event, resetTimer));
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [isLoggedIn, configs.auto_logout_limit]);
+  useIdleLogout(isLoggedIn, configs.auto_logout_limit, () => handleLogout());
 
 
 
@@ -692,29 +611,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   }, [msgPopup.isOpen]);
 
 
-  // 💉 방문자 통계 관리: 중복 방지 로직 포함
-  useEffect(() => {
-    const handleStats = async () => {
-      // 1. 로비 진입 시 유저 ID를 전달하여 중복 체크 로직 실행
-      if (view === 'lobby' && isLoggedIn && currentUserId) {
-        // 💉 target_user_id 인자를 추가하여 호출합니다.
-        await supabase.rpc('increment_visitor', { target_user_id: currentUserId });
-      }
-
-      // 2. 최신 통계 가져오기 (기존 코드 유지)
-      const { data } = await supabase
-        .from('site_stats')
-        .select('today_count, total_count')
-        .eq('id', 'global')
-        .maybeSingle();
-        
-      if (data) {
-        setVisitorStats({ today: data.today_count, total: data.total_count });
-      }
-    };
-
-    handleStats();
-  }, [view, isLoggedIn, currentUserId]); // currentUserId가 생겼을 때도 실행되도록 의존성 추가
+  // 💉 방문자 통계 (src/hooks/useVisitorStats)
+  const visitorStats = useVisitorStats(view, isLoggedIn, currentUserId);
 
 
   // 💉 인증 및 초기 설정 (방문자 로직 분리됨)
@@ -996,27 +894,13 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
 
 
-  // 💉 다른 곳에서 로그인해서 이 접속이 끊겼는지 확인 (서버에서 세션이 지워지면 getUser가 실패)
+  // 💉 다른 곳에서 로그인해서 이 접속이 끊겼는지 확인 (src/hooks/useSessionKickCheck)
   // 게임 중에는 바로 끊지 않고, 게임이 끝나 다른 화면으로 가면 로그아웃
-  const [sessionKicked, setSessionKicked] = useState(false);
-  useEffect(() => {
-    if (!isLoggedIn) return;
-    const check = async () => {
-      if (document.visibilityState !== 'visible') return;
-      const { error } = await supabase.auth.getUser();
-      if (error && (error.status === 401 || error.status === 403 || (error as any).code === 'session_not_found')) {
-        setSessionKicked(true);
-      }
-    };
-    check();
-    const timer = window.setInterval(check, 60 * 1000);
-    document.addEventListener('visibilitychange', check);
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
-  }, [isLoggedIn]);
+  const { kicked: sessionKicked, clearKicked } = useSessionKickCheck(isLoggedIn);
 
   useEffect(() => {
     if (!sessionKicked || view === 'battle' || view === 'multiBattle') return;
-    setSessionKicked(false);
+    clearKicked();
     // scope 'local': 이 기기만 로그아웃 (새로 로그인한 곳은 유지)
     supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     setMsgPopup({

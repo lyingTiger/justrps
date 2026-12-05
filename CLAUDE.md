@@ -18,8 +18,8 @@ npm run dev        # http://localhost:5173
 - 로컬에서는 `adBreak`가 없어서 광고 없이 바로 넘어가는 것이 정상
 
 ## 주요 파일
-- `src/App.tsx` — 화면 전환과 대부분의 상태·로직 (약 1,780줄). 화면 JSX는 `src/screens/`, 일부 로직은 `src/hooks/`로 분리됨
-- `src/hooks/` — `useRemoteConfigs`(game_configs 로드 + 실시간 반영), `useLanguage`(lang, `t()`), `useSound`(효과음 로드·재생, 볼륨/음소거)
+- `src/App.tsx` — 화면 전환과 대부분의 상태·로직 (약 1,670줄). 화면 JSX는 `src/screens/`, 일부 로직은 `src/hooks/`로 분리됨
+- `src/hooks/` — `useRemoteConfigs`(game_configs 로드 + 실시간 반영), `useLanguage`(lang, `t()`), `useSound`(효과음 로드·재생, 볼륨/음소거), `useVersionCheck`(새 버전 감지), `useRoomParticipants`(방 참가자 실시간), `useIdleLogout`(미활동 자동 로그아웃), `useVisitorStats`(방문자 수), `useSessionKickCheck`(다른 곳 로그인으로 끊긴 접속 감지)
 - `src/screens/` — `AuthScreen`(로그인/회원가입), `AppHeader`, `AppFooter`, `LobbyScreen`, `ModeSelectScreen`, `LegalScreen`(약관/개인정보), `MessagePopup`(시스템 팝업). 상태는 없고 App에서 props로 받음
 - `src/types.ts` — 공용 타입 (`TFunction`, `View`, `UserItems`, `MsgPopupState`, `RemoteConfigs` 등)
 - `src/GameEngine.tsx` — 혼자 하기 게임 로직
@@ -78,11 +78,15 @@ npm run dev        # http://localhost:5173
 - **한 계정 한 곳 접속**: 로그인 직후(이메일은 바로, 구글·카카오는 `pending_signout_others` 표시로 복귀 후) `signOut({ scope: 'others' })`. 끊긴 쪽은 1분마다 `getUser()` 실패를 보고 게임이 끝난 뒤 로그아웃 팝업
 - **검증 2단계 (예전 경로 닫기)**: `update_best_score`, 예전 `save_game(text,int,double)` 실행 권한과 `game_logs` 직접 INSERT 회수 (마이그레이션 `close_old_unverified_record_paths`). 기록·저장·게임 로그는 이제 `sync_game_session`(서버 함수 안)으로만 남음
 
+- **멀티 게임 서버 검증**: 방장이 `start_multi_game(room_id)`로 시작 → 서버가 `room_games`에 시드 발급 → 참가자마다 `start_game_session(mode, 'multi', room_id)`(같은 판이면 같은 세션 반환) → 끝날 때 `sync_game_session(... 'finish')`가 다시 판정해서 코인·아이템 지급. 방 게임은 오답 뒤 입력 거부, 저장 불가, 혼자 하기 랭킹·`game_logs`에는 반영 안 함. 방에 혼자면 기존처럼 연습 게임(`'new'`). 서버 세션이 없는 판은 보상 없음
+- **로그아웃**: `signOut({ scope: 'local' })`로 이 기기만 로그아웃
+
 ## 알려진 문제
-- 멀티플레이는 아직 검증 없음 (보상은 `save_session_rewards`의 1회 상한 + 하루 상한만). 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응
+- 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응
 
 ## 다음 할 일
-- [ ] (선택) 나머지 상태·로직을 훅으로 나누기: `useRoomParticipants`(중간), `useAuth`/`useUserData`, `useGameSession`(높음, 서로 얽혀 있음)
+- [ ] 멀티 검증 배포 후: `save_session_rewards` 실행 권한 회수 (새 코드는 안 씀)
+- [ ] (선택) 나머지 상태·로직을 훅으로 나누기: `useAuth`/`useUserData`, `useGameSession`(높음, 서로 얽혀 있음)
 
 ## 개발 서버
 - `.claude/launch.json`에 `dev` 설정 있음 (`npm run dev`, 5173 포트가 사용 중이면 다른 포트로 열림)
