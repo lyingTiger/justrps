@@ -22,6 +22,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRemoteConfigs } from './hooks/useRemoteConfigs';
 import { useLanguage } from './hooks/useLanguage';
 import { useSound } from './hooks/useSound';
+import { useVersionCheck } from './hooks/useVersionCheck';
 import { rollRoundItem, type RoundEvent } from './utils/gameSeed';
 
 interface UserItems {
@@ -41,6 +42,7 @@ export default function App() {
     volume, setVolume, isMuted, setIsMuted,
     playClickSound, playStartSound, playTockSound, playWhickSound, playBeepSound, playIceSound,
   } = useSound();
+  const updateReady = useVersionCheck();
 
   // ------------------------------------------------------------------
   // 💉 개발자 인증 상태 정의
@@ -738,6 +740,11 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       } 
       else if (session?.user) {
         const userId = session.user.id;
+        // 구글·카카오 로그인 후 돌아왔을 때 다른 곳의 기존 접속 끊기 (콜백 안에서 바로 부르면 멈출 수 있어 setTimeout)
+        if (localStorage.getItem('pending_signout_others')) {
+          localStorage.removeItem('pending_signout_others');
+          setTimeout(() => { supabase.auth.signOut({ scope: 'others' }).catch(() => {}); }, 0);
+        }
         if (currentUserId !== userId) {
             setCurrentUserId(userId);
             setIsLoggedIn(true);
@@ -817,8 +824,10 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         }
         setIsSignUpMode(false); 
       } else {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        // 한 계정은 한 곳에서만: 다른 기기·탭의 기존 접속 끊기
+        supabase.auth.signOut({ scope: 'others' }).catch(() => {});
         // 프로필이 없으면 fetchUserData에서 서버 함수 ensure_profile로 생성
       }
     } catch (err: any) {
@@ -848,6 +857,14 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       setLoading(false);
     }
   };
+
+
+
+  // 💉 새 버전이 배포되면 게임 중이 아닐 때(로비 등) 자동 새로고침 → 예전 코드로 계속 쓰는 일 방지
+  useEffect(() => {
+    const safeViews = ['lobby', 'modeSelect', 'ranking', 'tutorial', 'info', 'terms', 'privacy'];
+    if (updateReady && safeViews.includes(view) && !msgPopup.isOpen) window.location.reload();
+  }, [updateReady, view, msgPopup.isOpen]);
 
 
 
@@ -898,6 +915,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   // 💉 [인증] 구글 계정 간편 로그인 핸들러
   // ------------------------------------------------------------------
   const handleGoogleLogin = async () => {
+    localStorage.setItem('pending_signout_others', '1');
     try { await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin, queryParams: { access_type: 'offline', prompt: 'consent' } } });
     } catch (error: any) { console.error(error.message); }
   };
@@ -910,6 +928,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
   const handleKakaoLogin = async () => {
     try {
       // 💉 Supabase에 설정한 Kakao Provider를 호출합니다.
+      localStorage.setItem('pending_signout_others', '1');
       await supabase.auth.signInWithOAuth({ 
         provider: 'kakao', 
         options: { 
@@ -983,6 +1002,39 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     resetUserState();
     setTimeout(() => { window.location.reload(); }, 100);
   };
+
+
+
+  // 💉 다른 곳에서 로그인해서 이 접속이 끊겼는지 확인 (서버에서 세션이 지워지면 getUser가 실패)
+  // 게임 중에는 바로 끊지 않고, 게임이 끝나 다른 화면으로 가면 로그아웃
+  const [sessionKicked, setSessionKicked] = useState(false);
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const { error } = await supabase.auth.getUser();
+      if (error && (error.status === 401 || error.status === 403 || (error as any).code === 'session_not_found')) {
+        setSessionKicked(true);
+      }
+    };
+    check();
+    const timer = window.setInterval(check, 60 * 1000);
+    document.addEventListener('visibilitychange', check);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, [isLoggedIn]);
+
+  useEffect(() => {
+    if (!sessionKicked || view === 'battle' || view === 'multiBattle') return;
+    setSessionKicked(false);
+    // scope 'local': 이 기기만 로그아웃 (새로 로그인한 곳은 유지)
+    supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    setMsgPopup({
+      isOpen: true,
+      title: lang === 'ko' ? "로그아웃됨" : "SIGNED OUT",
+      desc: lang === 'ko' ? "다른 곳에서 로그인해서\n이 접속이 끊겼습니다." : "Signed in somewhere else.\nThis session has ended.",
+      onConfirm: () => handleLogout()
+    });
+  }, [sessionKicked, view]);
 
 
 

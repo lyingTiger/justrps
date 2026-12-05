@@ -74,6 +74,9 @@ npm run dev        # http://localhost:5173
 - **멀티 오답 게임오버 버그**: 커밋 `f271b9d`에서 오답 처리가 연출 함수로 바뀌며 DB 탈락 표시와 기록 저장이 빠졌던 것 복구. 멀티 방에 처음부터 혼자 시작한 연습 게임은 `start_game_session`/`sync_game_session`으로 검증해서 혼자 하기 랭킹에 반영
 - **추천인 보상 재구현** (추천 코드 방식), **회원 탈퇴 동작하게 수정**, **얼음 효과음** `public/sound/ice.wav` 추가 (`useSound`의 `playIceSound`, 음소거·볼륨 적용)
 
+- **예전 화면 정리**: `src/hooks/useVersionCheck.ts`가 5분마다·탭으로 돌아올 때 서버 `index.html`의 JS 파일 이름을 비교 → 새 버전이면 로비 등 게임 밖 화면에서 자동 새로고침
+- **한 계정 한 곳 접속**: 로그인 직후(이메일은 바로, 구글·카카오는 `pending_signout_others` 표시로 복귀 후) `signOut({ scope: 'others' })`. 끊긴 쪽은 1분마다 `getUser()` 실패를 보고 게임이 끝난 뒤 로그아웃 팝업
+
 ## 알려진 문제
 - **검증 2단계 남음 (배포 후)**: 예전 경로가 아직 열려 있음 → 클라이언트의 `update_best_score`, 예전 `save_game(text,int,double)` 실행 권한과 `game_logs` 직접 INSERT 회수 (새 코드는 셋 다 안 씀)
 - 멀티플레이는 아직 검증 없음 (보상은 `save_session_rewards`의 1회 상한 + 하루 상한만). 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응
