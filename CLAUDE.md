@@ -18,7 +18,9 @@ npm run dev        # http://localhost:5173
 - 로컬에서는 `adBreak`가 없어서 광고 없이 바로 넘어가는 것이 정상
 
 ## 주요 파일
-- `src/App.tsx` — 화면 전환과 대부분의 상태 (약 100KB, 매우 큼)
+- `src/App.tsx` — 화면 전환과 대부분의 상태·로직 (약 1,970줄). 화면 JSX는 `src/screens/`로 분리됨
+- `src/screens/` — `AuthScreen`(로그인/회원가입), `AppHeader`, `AppFooter`, `LobbyScreen`, `ModeSelectScreen`, `LegalScreen`(약관/개인정보), `MessagePopup`(시스템 팝업). 상태는 없고 App에서 props로 받음
+- `src/types.ts` — 공용 타입 (`TFunction`, `View`, `UserItems`, `MsgPopupState` 등)
 - `src/GameEngine.tsx` — 혼자 하기 게임 로직
 - `src/MultiGameEngine.tsx`, `src/WaitingRoom.tsx`, `src/MultiplayPage.tsx` — 멀티플레이 (로비, 대기실, 게임)
 - `src/ResultModal.tsx` — 혼자 하기 결과 화면. `checkAndShowAd()`(N판마다 광고)도 여기에 있음
@@ -44,8 +46,10 @@ npm run dev        # http://localhost:5173
 - **중복 트리거 정리**: 같은 일을 하던 트리거 4개(`tr_handle_exit`, `tr_sync_and_clean_rooms`, `tr_update_room_stats`, `trigger_update_room_info`)와 함수 5개(`handle_participant_leave` 포함)를 마이그레이션 `consolidate_room_participants_triggers`로 트리거 1개·함수 1개로 합침
   - 롤백 트랜잭션 테스트로 인원수 갱신, 방장 위임, 빈 방 삭제 확인
 
+- **`App.tsx` 화면 분리**: 렌더 JSX를 `src/screens/`의 컴포넌트 7개로 옮김 (2,397줄 → 약 1,970줄). 상태와 로직은 App에 그대로 둠
+
 ## 다음 할 일
-- [ ] `App.tsx`(100KB)를 화면별 파일로 나누기
+- [ ] (선택) `App.tsx`의 상태·로직을 훅으로 나누기 (예: 인증, 원격 설정, 사운드, 게임 세션)
 
 ## 개발 서버
 - `.claude/launch.json`에 `dev` 설정 있음 (`npm run dev`, 5173 포트가 사용 중이면 다른 포트로 열림)

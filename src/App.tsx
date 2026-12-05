@@ -11,6 +11,13 @@ import ShopPage from './ShopPage';
 import AdOverlay from './AdOverlay';
 import AdLoadingOverlay from './AdLoadingOverlay';
 import InfoPage from './InfoPage';
+import AuthScreen from './screens/AuthScreen';
+import AppHeader from './screens/AppHeader';
+import AppFooter from './screens/AppFooter';
+import LobbyScreen from './screens/LobbyScreen';
+import ModeSelectScreen from './screens/ModeSelectScreen';
+import LegalScreen from './screens/LegalScreen';
+import MessagePopup from './screens/MessagePopup';
 import { useState, useEffect, useRef } from 'react';
 import { translations } from './constants/translations'; 
 
@@ -1497,178 +1504,24 @@ const [referrerName, setReferrerName] = useState('');
   // ------------------------------------------------------------------
   if (!isLoggedIn) {
     return (
-      <div className="min-h-screen bg-black flex items-start justify-center pt-20">
-
-      {/* ------------------------------------------------------------------
-            ✨ 개발자 코드 입력 팝업 (인증 전 노출)
-           ------------------------------------------------------------------ */}
-
-
-          {/* {!isDevAuthorized && (
-            <div className="fixed inset-0 z-[500] flex items-center justify-center p-4 bg-black/90 backdrop-blur-xl">
-              <div className="w-full max-w-[300px] bg-zinc-900 border-2 border-[#FF9900] rounded-[30px] p-8 text-center shadow-[0_0_50px_rgba(255,153,0,0.3)]">
-                <h3 className="text-xl font-black text-white italic uppercase mb-4 tracking-tighter">
-                  Developer Access
-                </h3>
-                <p className="text-sm font-bold text-zinc-400 mb-6 break-keep">
-                  아직 개발중입니다.<br/>개발자로부터 받은 코드를 입력하십시오.
-                </p>
-                <input 
-                  type="password" 
-                  value={tempCode}
-                  onChange={(e) => setTempCode(e.target.value)}
-                  placeholder="Code"
-                  className="w-full h-12 bg-black border border-zinc-800 rounded-xl px-4 text-center text-white font-black text-xl outline-none focus:border-[#FF9900] transition-all mb-4"
-                />
-                <button 
-                  onClick={() => {
-                    if (tempCode === '2026') {
-                      playClickSound();
-                      setIsDevAuthorized(true);
-                    } else {
-                      alert('코드가 일치하지 않습니다.');
-                      setTempCode('');
-                    }
-                  }}
-                  className="w-full h-12 bg-[#FF9900] text-black font-black text-lg rounded-xl uppercase active:scale-95 transition-all"
-                >
-                  확인
-                </button>
-              </div>
-            </div>
-          )} */}
-
-          {/* ------------------------------------------------------------------
-            ✨ 여기까지 개발자 인증코드- 차후 삭제
-           ------------------------------------------------------------------ */}
-
-
-
-        <div className="w-full max-w-[320px]">
-          <h1 className="text-5xl font-black mb-8 text-center italic tracking-tighter uppercase">
-            <span className="text-[#FF9900]">just</span> <span className="text-[#0099CC]">R</span><span className="text-[#66CC00]">P</span><span className="text-[#FF0066]">S</span>
-          </h1>
-
-
-          
-          <form onSubmit={handleAuthSubmit} className="space-y-2">
-            {/* 이메일 */}
-            <input type="email" placeholder={t('main', 'email_placeholder')} value={email} onChange={(e) => setEmail(e.target.value)} 
-            className="mt-10 w-full h-12 bg-zinc-900 border border-zinc-800 rounded-lg px-4 text-white outline-none font-bold" required />
-            
-            {/* 닉네임 (회원가입 시) */}
-            {isSignUpMode && <input type="text" placeholder={t('main', 'nickname_placeholder')} value={username} onChange={(e) => setUsername(e.target.value)} 
-            className="w-full h-12 bg-zinc-900 border border-zinc-800 rounded-lg px-4 text-white outline-none font-bold" required />}
-            
-            {/* 비밀번호 */}
-            <input type="password" placeholder={t('main', 'password_placeholder')} value={password} onChange={(e) => setPassword(e.target.value)} 
-            className="w-full h-12 bg-zinc-900 border border-zinc-800 rounded-lg px-4 text-white outline-none font-bold " required />
-
-            {/* 💉 1 & 2. 추천인 입력창 추가 (회원가입 시 비밀번호 아래 위치) */}
-            {isSignUpMode && (
-              <input 
-                type="text" 
-                placeholder={lang === 'ko' ? "추천인 닉네임 (선택)" : "Referrer Nickname (Optional)"} 
-                value={referrerName} 
-                onChange={(e) => setReferrerName(e.target.value)} 
-                className="w-full h-12 bg-zinc-900 border border-zinc-800 rounded-lg px-4 text-[#FFcc33] outline-none font-bold placeholder:text-zinc-600 focus:border-[#FF9900]/50 transition-all" 
-              />
-            )}
-
-
-            <button 
-              type="submit" 
-              onClick={() => playClickSound()} // 💉 사운드 추가
-              className="mt-4 w-full h-12 bg-[#FF9900] text-black font-black text-lg rounded-xl uppercase active:scale-95 transition-all shadow-[0_5px_15px_rgba(255,153,0,0.3)]"
-            >
-              {loading ? t('main', 'loading_wait') : (isSignUpMode ? t('main', 'join_btn') : t('main','login_btn'))}
-            </button>
-          </form>
-
-          <div className="flex items-center gap-2 my-2"></div>
-          <button 
-            type="button" 
-            onClick={() => { playClickSound(); handleGoogleLogin(); }} // 💉 사운드 추가
-            className="w-full h-12 bg-white text-black font-black text-lg rounded-xl uppercase active:scale-95 transition-all flex items-center justify-center gap-3 -mt-2"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-              <path d="M23.52 12.29C23.52 11.43 23.45 10.61 23.31 9.82H12V14.45H18.45C18.17 15.93 17.31 17.18 16.03 18.04V21.03H19.9C22.16 18.95 23.52 15.89 23.52 12.29Z" fill="#4285F4"/><path d="M12 24C15.24 24 17.96 22.92 19.9 21.03L16.03 18.04C14.95 18.76 13.58 19.18 12 19.18C8.88 19.18 6.23 17.07 5.29 14.25H1.31V17.34C3.26 21.21 7.29 24 12 24Z" fill="#34A853"/><path d="M5.29 14.25C5.05 13.53 4.92 12.77 4.92 12C4.92 11.23 5.05 10.47 5.29 9.75V6.66H1.31C0.47 8.33 0 10.11 0 12C0 13.89 0.47 15.67 1.31 17.34L5.29 14.25Z" fill="#FBBC05"/><path d="M12 4.82C13.76 4.82 15.34 5.43 16.58 6.61L20.01 3.17C17.95 1.25 15.24 0 12 0C7.29 0 3.26 2.79 1.31 6.66L5.29 9.75C6.23 6.93 8.88 4.82 12 4.82Z" fill="#EA4335"/>
-            </svg>
-            {t('main', 'google_login')}
-          </button>
-          
-          <button 
-            type="button" 
-            onClick={() => { playClickSound(); handleKakaoLogin(); }} 
-            className="w-full h-12 bg-[#FEE500] text-black font-black text-lg rounded-xl uppercase active:scale-95 transition-all flex items-center justify-center gap-3 mt-2"
-          >
-            {/* 💉 카카오 로고 이미지가 없다면 아래 SVG 코드를 사용하세요 */}
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 3c-4.97 0-9 3.185-9 7.115 0 2.558 1.707 4.8 4.315 6.091l-1.098 4.035c-.05.184.158.337.311.233l4.752-3.214c.54.079 1.1.121 1.72.121 4.97 0 9-3.186 9-7.115S16.97 3 12 3z"/>
-            </svg>
-            {/* 💉 translations에 'kakao_login' 항목을 추가해야 번역이 적용됩니다. */}
-            {t('main', 'kakao_login')}
-          </button>
-
-
-          <button 
-            type="button" 
-            onClick={() => { playClickSound(); setIsSignUpMode(!isSignUpMode); }} // 💉 사운드 추가
-            className="w-full text-base text-zinc-400 hover:text-[#FF9900] text-center font-bold mt-4 uppercase"
-          >
-            {isSignUpMode ? t('main', 'back_to_login') : t('main', 'create_acc')}
-          </button>
-
-          {/* 💉 언어 설정 파트 (수정됨) */}
-          <div className="flex flex-col items-center mt-12">
-            {/* 1. 국기 이미지 버튼 그룹 */}
-            <div className="flex justify-center gap-10">
-              <button 
-                onClick={() => { playClickSound(); handleLanguageChange('en'); }} 
-                // 선택 여부에 따라 투명도 조절 (기존 로직 유지)
-                className={`transition-all active:scale-90 ${lang === 'en' ? 'opacity-100 scale-110' : 'opacity-30 hover:opacity-70'}`}
-              >
-                {/* 💉 이모지 대신 이미지 사용 (public/images/ 폴더에 파일 필요) */}
-                <img src="/images/eng.png" alt="English" className="w-9 h-9 object-contain drop-shadow-lg" />
-              </button>
-              <button 
-                onClick={() => { playClickSound(); handleLanguageChange('ko'); }} 
-                className={`transition-all active:scale-90 ${lang === 'ko' ? 'opacity-100 scale-110' : 'opacity-30 hover:opacity-70'}`}
-              >
-                <img src="/images/kor.png" alt="Korean" className="w-9 h-9 object-contain drop-shadow-lg" />
-              </button>
-            </div>
-
-            {/* 2. 텍스트 라벨 버튼 그룹 */}
-            <div className="flex justify-center gap-10 mt-2">
-
-              <button 
-                onClick={() => { playClickSound(); handleLanguageChange('en'); }}
-                // 💉 선택된 언어는 주황색, 아니면 회색으로 스타일 조건부 적용
-                className={`-ml-3 text-xs font-black uppercase tracking-[0.2em] transition-colors ${
-                  lang === 'en' ? 'text-[#FF9900] drop-shadow-[0_0_5px_rgba(255,153,0,0.5)]' : 'text-zinc-600 hover:text-zinc-400'
-                }`}
-              >
-                english
-              </button>
-
-              <button 
-                onClick={() => { playClickSound(); handleLanguageChange('ko'); }}
-                className={`-ml-4 text-xs font-black uppercase tracking-[0.2em] transition-colors ${
-                  lang === 'ko' ? 'text-[#FF9900] drop-shadow-[0_0_5px_rgba(255,153,0,0.5)]' : 'text-zinc-600 hover:text-zinc-400'
-                }`}
-              >
-                한국어
-              </button>
-            </div>
-          </div>
-
-        </div>
-        
-      </div>
+      <AuthScreen
+        t={t}
+        lang={lang}
+        onLanguageChange={handleLanguageChange}
+        isSignUpMode={isSignUpMode}
+        onToggleSignUpMode={() => setIsSignUpMode(!isSignUpMode)}
+        email={email} setEmail={setEmail}
+        password={password} setPassword={setPassword}
+        username={username} setUsername={setUsername}
+        referrerName={referrerName} setReferrerName={setReferrerName}
+        loading={loading}
+        onSubmit={handleAuthSubmit}
+        onGoogleLogin={handleGoogleLogin}
+        onKakaoLogin={handleKakaoLogin}
+        playClickSound={playClickSound}
+      />
     );
   }
-
 
 
   return (
@@ -1690,59 +1543,22 @@ const [referrerName, setReferrerName] = useState('');
       
       {/* 💉 상단 헤더 섹션 (로고, 설정, 재화 표시) */}
       {!(view === 'battle' || view === 'multiBattle') && (
-      <header className="w-full h-14 border-b border-zinc-800 bg-black sticky top-0 z-50 flex-none animate-in fade-in duration-300">
-        <div className="max-w-[800px] w-full mx-auto px-6 pt-3 pb-2 flex justify-between items-center">
-          
-          <div className="flex items-center gap-1">
-            <div className="relative">
-              <button 
-                onClick={(e) => { e.stopPropagation(); playClickSound(); setIsSettingsMenuOpen(!isSettingsMenuOpen); }}
-                className="w-5 h-5 flex items-center justify-center transition-transform active:scale-90 -ml-2"
-              >
-                <img src="/images/menu.png" alt="Settings" className={`w-full h-full object-contain transition-opacity ${isSettingsMenuOpen ? 'opacity-100' : 'opacity-50 hover:opacity-100'}`} />
-              </button>
-              {isSettingsMenuOpen && (
-                <div className="absolute left-0 mt-3 w-30 bg-zinc-900 border border-zinc-800 rounded-lg py-0 z-[100] shadow-2xl">
-                  <button onClick={() => { handleLeaveAllRooms(); playClickSound(); setView('settings'); }} className="w-full text-left px-4 py-2 text-xs hover:bg-zinc-800 font-bold uppercase">{t('settings', 'language')}</button>
-                  <button onClick={() => { handleLeaveAllRooms();  playClickSound(); setView('info'); }} className="w-full text-left px-4 py-2 text-xs hover:bg-zinc-800 font-bold uppercase text-zinc-300 hover:text-white">{t('settings', 'game_info')}</button>
-                </div>
-              )}
-            </div>
-
-            {/* 로고 영역 */}
-            <h2 className="ml-2 text-2xl font-bold tracking-tighter cursor-pointer uppercase italic leading-none" 
-                onClick={() => { handleLeaveAllRooms(); playClickSound(); if(currentRoomId) leaveCurrentRoom(); setView('lobby'); }}>
-              <span className="text-[#FF9900]">just</span> <span className="text-[#0099CC]">R</span><span className="text-[#66CC00]">P</span><span className="text-[#FF0066]">S</span>
-            </h2>
-
-            {/* 💉 방문자 통계 영역: 구분선 제거 및 로고 바닥 라인에 맞춤 */}
-            <div className="ml-3 pb-0.5 select-none leading-none mt-2">
-              <span className="text-[10px] text-zinc-500 font-mono font-bold tracking-tighter">
-                {visitorStats.today.toLocaleString()} / {visitorStats.total.toLocaleString()}
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-5 mt-1">
-            <div className="relative">
-              <button onClick={(e) => { e.stopPropagation(); playClickSound(); setIsUserMenuOpen(!isUserMenuOpen); }} className="font-bold text-sm tracking-tight text-zinc-300 hover:text-white transition-colors">
-                {userNickname.length > 10 ? userNickname.substring(0, 10) + '...' : userNickname} 
-              </button>
-              {isUserMenuOpen && (
-                <div className="absolute left-0 mt-2 w-24 bg-zinc-900 border border-zinc-800 rounded-lg py-0 z-[100] shadow-2xl">
-                  <button onClick={() => { playClickSound(); handleLogout(); }} className="w-full text-left px-4 py-2 text-xs text-red-500 font-bold hover:bg-zinc-800 uppercase">Logout</button>
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5 ml-1">
-              <img src="/images/coin.png" alt="coin" className="w-4 h-4 object-contain" />
-              <span className="text-[#FF9900] font-bold text-sm tracking-tighter font-mono">{userCoins.toLocaleString()}</span>
-            </div>
-          </div>
-        </div>
-      </header>
+        <AppHeader
+          t={t}
+          isSettingsMenuOpen={isSettingsMenuOpen}
+          onToggleSettingsMenu={() => setIsSettingsMenuOpen(!isSettingsMenuOpen)}
+          isUserMenuOpen={isUserMenuOpen}
+          onToggleUserMenu={() => setIsUserMenuOpen(!isUserMenuOpen)}
+          onOpenSettings={() => { handleLeaveAllRooms(); playClickSound(); setView('settings'); }}
+          onOpenInfo={() => { handleLeaveAllRooms(); playClickSound(); setView('info'); }}
+          onLogoClick={() => { handleLeaveAllRooms(); playClickSound(); if(currentRoomId) leaveCurrentRoom(); setView('lobby'); }}
+          onLogout={handleLogout}
+          visitorStats={visitorStats}
+          userNickname={userNickname}
+          userCoins={userCoins}
+          playClickSound={playClickSound}
+        />
       )}
-
 
 
       {/* 💉 메인 메인 콘텐츠 렌더링 영역 */}
@@ -1767,106 +1583,28 @@ const [referrerName, setReferrerName] = useState('');
 
 
         {view === 'lobby' && (
-          <div className="w-full max-w-[360px] flex flex-col items-center mt-4 space-y-3 px-4 pb-10">
-              <div className="w-full flex justify-end mb-0">
-                <button 
-                  onClick={() => { playClickSound(); handleShare(); }} // 💉 사운드 추가
-                  className="px-4 py-1 bg-zinc-800 text-white text-[10px] font-black uppercase rounded-xl hover:bg-[#ffcc33] hover:text-black active:scale-95 transition-all border border-zinc-700 active:bg-[#ffcc33] active:text-black"
-                >
-                  {t('lobby', 'btn_share')}
-                </button>
-              </div>
-             <div className="flex gap-3 mb-12 mt-10 ">
-               {['rock', 'paper', 'scissor'].map(img => <div key={img} className="w-16 h-16 rounded-2xl bg-zinc-900 border border-zinc-800  shadow-xl"><img src={`/images/${img}.png`} className="w-full h-full object-cover" /></div>)}
-             </div>
-             <div className="w-full flex flex-col gap-3">
-                 <button onClick={() => { handleLeaveAllRooms(); playClickSound(); handleLobbyNavigation('tutorial'); }} className="w-full h-14 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-900 text-white border border-zinc-800 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95">
-                   {t('lobby', 'btn_tutorial')}
-                 </button>
-                 <button onClick={() => { handleLeaveAllRooms(); playClickSound(); handleLobbyNavigation('ranking'); }} className="w-full h-14 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-900 text-white border border-zinc-800 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95">
-                   {t('lobby', 'btn_ranking')}
-                 </button>
-                 <button onClick={() => { handleLeaveAllRooms(); playClickSound(); handleLobbyNavigation('shop'); }} className="w-full h-14 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-900 text-white border border-zinc-800 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95">
-                   {t('lobby', 'btn_inventory')}
-                 </button>
-                 <button onClick={() => { handleLeaveAllRooms(); playClickSound(); handleLobbyNavigation('modeSelect'); }} className="w-full h-14 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-900 text-white border border-zinc-800 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95">
-                   {t('lobby', 'btn_play')}
-                 </button>
-             </div>
-
-             {/* 💉 스탯 정보 표시 영역 */}
-             <div className="mt-10 p-6 rounded-3xl  shadow-xl w-full text-center">
-                <div className="grid grid-cols-3 w-full mb-1">
-                  <p className="text-[10px] text-zinc-500 uppercase font-bold">{t('lobby', 'stats_total_play')}</p>
-                  <p className="text-[10px] text-zinc-500 uppercase font-bold">{t('lobby', 'stats_win_rate')}</p>
-                  <p className="text-[10px] text-zinc-500 uppercase font-bold">{t('lobby', 'stats_best_rank')}</p>
-                </div>
-                <div className="grid grid-cols-3 w-full mb-1 items-center font-mono">
-                  <p className="text-2xl font-bold">{stats.total_games}</p>
-                  <p className="text-2xl font-bold text-green-400">{stats.multi_win_rate > 0 ? `${stats.multi_win_rate}%` : '-'}</p>
-                  <p className="text-2xl font-bold text-[#FF9900]">#{stats.best_rank > 0 ? stats.best_rank : '-'}</p>
-                </div>
-                <div className="grid grid-cols-3 w-full"><div /><div /><p className="text-[10px] text-white uppercase font-bold">{stats.best_mode?.split(' ')[0]}</p></div>
-             </div>
-          </div>
+          <LobbyScreen
+            t={t}
+            stats={stats}
+            onShare={handleShare}
+            onNavigate={(target) => { handleLeaveAllRooms(); playClickSound(); handleLobbyNavigation(target); }}
+            playClickSound={playClickSound}
+          />
         )}
 
         {view === 'modeSelect' && (
-          <div className="w-full max-w-[360px] flex flex-col items-center mt-4 gap-3 px-4 pb-15">
-            <div className="w-full flex justify-end mb-0">
-              <button 
-                onClick={() => { handleLeaveAllRooms(); playClickSound(); setView('lobby'); }} // 💉 사운드 추가
-                className="px-4 py-1 bg-zinc-900 text-white text-[10px] font-black uppercase border border-zinc-800 rounded-[10px] transition-all hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#FF9900] active:text-black active:border-[#FF9900] active:scale-95"
-              >
-                {t('modeSelect', 'btn_back')}
-              </button>
-            </div>
-            <p className="w-full text-left text-base font-black text-[#ffcc33] uppercase ml-1">{t('modeSelect', 'title_select_mode')}</p>
-            <div className="flex flex-col gap-3 bg-zinc-900/50 p-4 rounded-xl border border-zinc-800 w-full mt-0">
-              {['WIN MODE', 'DRAW MODE', 'LOSE MODE', 'SHUFFLE MODE', 'EXPERT MODE'].map(opt => (
-                <label key={opt} className="flex items-center gap-2 cursor-pointer text-[14px] font-bold">
-                  <input type="radio" checked={selectedOption === opt} onChange={() => { playClickSound(); setSelectedOption(opt); localStorage.setItem('last_played_mode', opt);}} className="accent-[#FF9900]" />
-                  <span className={selectedOption === opt ? 'text-[#FF9900]' : 'text-zinc-500'}>
-                    {t('modeSelect', `mode_${opt.split(' ')[0].toLowerCase()}`)}
-                  </span>
-                </label>
-              ))}
-            </div>
-
-            <p className="w-full text-left text-base font-black text-[#ffcc33] uppercase ml-1 mt-4">
-              {t('modeSelect', 'title_start_with')}
-            </p>
-
-            <button 
-              onClick={() => { handleLeaveAllRooms(); playClickSound(); resetGameSession(); setView('battle'); }} 
-              className="w-full h-14 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-800 text-white border border-zinc-600 hover:bg-[#3399cc] hover:text-black hover:border-[#3399cc] hover:shadow-[0_0_15px_rgba(59,130,246,0.5)] active:bg-[#3399cc] active:text-black active:border-[#3399cc] active:scale-95"
-            >
-              {t('modeSelect', 'btn_single')}
-            </button>
-
-            <button 
-              onClick={() => { handleLeaveAllRooms(); playClickSound(); setView('multiplay'); }} 
-              className="w-full h-14 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-800 text-white border border-zinc-600 hover:bg-[#66cc33] hover:text-black hover:border-[#66cc33] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#66cc33] active:text-black active:border-[#66cc33] active:scale-95"
-            >
-              {t('modeSelect', 'btn_multi')}
-            </button>
-
-            <button 
-              onClick={() => { handleLeaveAllRooms(); playClickSound(); handlePlayFromBest(); }} 
-              className="w-full h-14 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-800 text-white border border-zinc-600  hover:bg-[#ff3366] hover:text-black hover:border-[#ff3366] hover:shadow-[0_0_15px_rgba(255,153,0,0.5)] active:bg-[#ff3366] active:text-black active:border-[#ff3366] active:scale-95"
-            >
-              {t('modeSelect', 'btn_play_from_best')}
-            </button>
-
-            <button 
-              onClick={() => { handleLeaveAllRooms(); playClickSound(); handleLoadGame(); }} 
-              className="w-full h-14 rounded-md font-bold text-lg uppercase tracking-widest transition-all bg-zinc-800 text-white border border-zinc-600 hover:bg-[#ff9933] hover:text-black hover:border-[#ff9933] hover:shadow-[0_0_15px_rgba(255,51,102,0.4)] active:bg-[#ff9933] active:text-black active:scale-95"
-            >
-              {/* 번역 파일에 btn_play_from_save 키가 없다면 아래 텍스트가 나옵니다. */}
-              {t('modeSelect', 'btn_play_from_save')}
-            </button>
-          </div>
+          <ModeSelectScreen
+            t={t}
+            selectedOption={selectedOption}
+            onSelectMode={(opt) => { playClickSound(); setSelectedOption(opt); localStorage.setItem('last_played_mode', opt); }}
+            onBack={() => { handleLeaveAllRooms(); playClickSound(); setView('lobby'); }}
+            onStartSingle={() => { handleLeaveAllRooms(); playClickSound(); resetGameSession(); setView('battle'); }}
+            onStartMulti={() => { handleLeaveAllRooms(); playClickSound(); setView('multiplay'); }}
+            onPlayFromBest={() => { handleLeaveAllRooms(); playClickSound(); handlePlayFromBest(); }}
+            onLoadGame={() => { handleLeaveAllRooms(); playClickSound(); handleLoadGame(); }}
+          />
         )}
+
 
         {view === 'multiplay' && 
           <MultiplayPage 
@@ -2152,63 +1890,20 @@ const [referrerName, setReferrerName] = useState('');
         {view === 'info' && <InfoPage onBack={() => { playClickSound(); setView('lobby'); }} />}
         
 
-        {/* 이용약관 및 개인정보처리방침 공용 렌더링 (코드 중복 방지를 위해 하나의 구조로 처리 가능) */}
+        {/* 이용약관 및 개인정보처리방침 */}
         {(view === 'terms' || view === 'privacy') && (
-          <div className="w-full max-w-[340px] flex flex-col items-center mt-6 px-4 animate-in fade-in slide-in-from-bottom-5 duration-300">
-            <div className="w-full flex justify-between items-center mb-6">
-              <h2 className="text-xl font-black text-[#FF9900] italic uppercase tracking-tighter">
-                {t('legal', view === 'terms' ? 'terms_title' : 'privacy_title')}
-              </h2>
-              <button 
-                onClick={() => { playClickSound(); setView('lobby'); }}
-                className="px-4 py-1 bg-zinc-900 text-white text-[10px] font-black uppercase border border-zinc-800 rounded-[10px] hover:bg-zinc-800 transition-all"
-              >
-                {t('modeSelect', 'btn_back')}
-              </button>
-            </div>
-
-            <div className="w-full bg-zinc-900/50 border border-zinc-800 rounded-[24px] p-5 h-[50vh] overflow-y-auto custom-scrollbar">
-              <p className="text-zinc-400 text-[11px] leading-relaxed whitespace-pre-line font-medium">
-                {t('legal', view === 'terms' ? 'terms_content' : 'privacy_content')}
-              </p>
-            </div>
-            
-            <p className="mt-4 text-zinc-600 text-[9px] font-bold uppercase tracking-widest italic">
-              Last Updated: 2026.02.18
-            </p>
-          </div>
+          <LegalScreen t={t} kind={view} onBack={() => { playClickSound(); setView('lobby'); }} />
         )}
-              
+
+
       </main>
 
 
 
       {/* 💉 웹 전용 푸터: 게임 중에는 숨기고, 평소에는 스크롤해야 보임 */}
       {!(view === 'battle' || view === 'multiBattle') && (
-        <footer className="w-full py-10 bg-black border-t border-zinc-800 flex flex-col items-center justify-center gap-3 flex-none">
-          <div className="max-w-[360px] w-full text-center px-6">
-            <p className="text-zinc-500 text-[10px] font-black uppercase tracking-[0.2em] mb-4">
-              © 2026 just RPS. All Rights Reserved.
-            </p>
-            {/* 💉 버튼에 setView 연결 */}
-            <div className="flex justify-center gap-6 text-zinc-500 font-bold uppercase tracking-widest mb-4">
-              <button onClick={() => { playClickSound(); setView('terms'); }} className="text-[12px] hover:text-white transition-colors">
-                {t('footer', 'terms') || 'Terms'}
-              </button>
-              <button onClick={() => { playClickSound(); setView('privacy'); }} className="text-[12px] hover:text-white transition-colors">
-                {t('footer', 'privacy') || 'Privacy'}
-              </button>
-              <button onClick={() => { playClickSound(); setView('info'); }} className="text-[12px] hover:text-white transition-colors">
-                {t('footer', 'contact') || 'Contact'}
-              </button>
-            </div>
-            <p className="text-zinc-500 text-[12px] font-mono tracking-tighter opacity-100">
-              Powered by 2H soft
-            </p>
-          </div>
-        </footer>
+        <AppFooter t={t} onNavigate={setView} playClickSound={playClickSound} />
       )}
-
 
 
       {/* 💉 오버레이 모달 및 시스템 팝업 렌더링 */}
@@ -2266,133 +1961,14 @@ const [referrerName, setReferrerName] = useState('');
       />
 
 
-      {/* 1. 팝업 활성화 여부 확인: msgPopup.isOpen이 true일 때만 렌더링 시작 */}
-      {msgPopup.isOpen && (
-
-        /* 2. 전체 화면 배경(Overlay): 화면을 꽉 채우고 뒷배경을 어둡고 흐리게(blur) 처리 */
-        <div className="fixed inset-0 z-[400] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
-          
-          {/* 3. 모달 본체: 너비 제한(280px), 브랜드 컬러(주황) 테두리, 둥근 모서리, 부드러운 줌 애니메이션 */}
-          <div className="w-full max-w-[280px] bg-zinc-900 border-2 border-[#FF9900] rounded-[40px] p-8 flex flex-col items-center text-center shadow-[0_0_50px_rgba(255,153,0,0.2)] animate-in zoom-in-95 duration-200">
-            
-            {/* 4. 제목(Title): 크고 굵은 이탤릭체로 강조 */}
-            <h3 className="text-3xl font-black text-white italic uppercase tracking-tighter mb-3">
-              {msgPopup.title}
-            </h3>
-            
-            {/* 5. 부가 정보: '이어하기'나 '광고' 관련 팝업일 때만 보조 텍스트 출력 */}
-            {(msgPopup.title === t('popup', 'msg_continue_title') || msgPopup.title === t('popup', 'msg_ad_start_title')) && (
-              <p className="text-base font-bold text-zinc-500 uppercase tracking-tight mb-6">
-                {t('popup', 'msg_best_record_info')}
-              </p>
-            )}
-
-            {/* 💉 [수술 포인트] 세이브 로드 팝업 전용 레이아웃 */}
-            {msgPopup.title === t('popup', 'msg_save_load_title') && (
-              <>
-                <p className="text-base font-bold text-zinc-500 uppercase tracking-tight mb-10 whitespace-pre-line">
-                  {t('popup', 'load_game_info')}
-                </p>
-                
-                <div className="text-base font-black italic uppercase tracking-tight mb-10 whitespace-pre-line leading-tight">
-                  {/* 1. 모드 이름  */}
-                  <span className="text-[#FF9900] text-[18px] block mb-2 underline decoration-zinc-700">
-                    {msgPopup.desc.split('###')[0].split('\n')[0]}
-                  </span>
-                  
-                  <div className="flex flex-col gap-1.5 ">
-
-                    {/* 2. 저장 기록  */}
-                      <div className="flex flex-col items-center">
-                        <span className="text-white">
-                          {msgPopup.desc.split('###')[0].split('\n')[1].split('@@@')[0]}
-                        </span>
-                        <span className="text-white">
-                          {msgPopup.desc.split('###')[0].split('\n')[1].split('@@@')[1]}
-                        </span>
-                      </div>
-
-                    {/* 3. 최고 기록  */}
-                    <div className="flex flex-col items-center  opacity-40">
-                      <span className="text-white">
-                        {msgPopup.desc.split('###')[0].split('\n')[2].split('@@@')[0]}
-                      </span>
-                      <span className="text-white ">
-                        {msgPopup.desc.split('###')[0].split('\n')[2].split('@@@')[1]}
-                      </span>
-                    </div>
-                    
-                  </div>
-                </div>
-              </>
-            )}
-            
-            {/* 6. 메인 설명(Description) 및 아이콘 */}
-            <div className="flex items-center justify-center gap-3 mb-10">
-              {/* 코인 아이콘 조건부 노출 로직 유지 */}
-              {((msgPopup.title === t('popup', 'msg_continue_title')) || 
-                (msgPopup.title === t('popup', 'msg_save_load_title') && !msgPopup.desc.includes(t('popup', 'msg_save_load_free')))) && (
-                <img src="/images/coin.png" alt="coin" className="w-6 h-6 object-contain" />
-              )}
-
-              <p className="text-2xl text-zinc-300 font-black italic uppercase tracking-tighter whitespace-pre-line">
-                {/* ✨ [수정] 세이브 팝업일 때는 구분자 뒤의 금액만 출력 */}
-                {msgPopup.title === t('popup', 'msg_save_load_title') 
-                  ? msgPopup.desc.split('###')[1] 
-                  : msgPopup.desc}
-              </p>
-            </div>
-
-            {/* 7. 하단 버튼 영역: 확인/취소 버튼 배치 */}
-            <div className="flex gap-3 w-full">
-              
-              {/* [왼쪽 버튼]: '확인' 버튼 - 취소 버튼이 필요 없는 팝업에서는 숨깁니다. */}
-              {msgPopup.onConfirm && 
-              msgPopup.title !== (lang === 'ko' ? "오늘의 출석 보상" : "DAILY GIFT") && (
-                <button 
-                  onClick={() => { if(canClickPopup) { playClickSound(); msgPopup.onConfirm?.(); } }} 
-                  disabled={!canClickPopup}
-                  className={`flex-1 h-10 rounded-2xl font-bold text-sm uppercase tracking-widest transition-all bg-zinc-800 text-white border border-zinc-600 
-                    ${canClickPopup ? "hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] active:scale-90" : "opacity-50"}`}
-                >
-                  {t('settings', 'confirm')}
-                </button>
-              )}
-              
-              {/* [오른쪽 버튼]: 
-                  1. 일반 팝업: '확인' (onConfirm 없음)
-                  2. 일일 보상/가입 선물: '확인' (onConfirm 로직을 여기에 직접 연결)
-                  3. 선택 팝업: '취소' (onConfirm이 있고 일반 제목인 경우)
-              */}
-              <button 
-                onClick={() => { 
-                  if(canClickPopup) { 
-                    playClickSound(); 
-                    // 💉 수술: 일일 보상 제목일 경우 닫기 버튼이 곧 '수령 확인' 버튼 역할을 수행하게 함
-                    if (msgPopup.title === (lang === 'ko' ? "오늘의 출석 보상" : "DAILY GIFT")) {
-                      msgPopup.onConfirm?.(); 
-                    } else {
-                      setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null })); 
-                    }
-                  } 
-                }} 
-                disabled={!canClickPopup} 
-                className={`flex-1 h-10 rounded-2xl font-bold text-sm uppercase tracking-widest transition-all border border-zinc-600 hover:bg-[#FF9900] hover:text-black hover:border-[#FF9900] active:scale-90
-                  ${(msgPopup.onConfirm && msgPopup.title !== (lang === 'ko' ? "오늘의 출석 보상" : "DAILY GIFT")) 
-                    ? "bg-zinc-800 text-white" // 일반 선택 팝업의 경우 '취소' 스타일
-                    : "w-full bg-[#FF9900] text-black" // 보상/가입 선물의 경우 '단독 확인' 스타일
-                  } 
-                  ${canClickPopup ? "hover:opacity-90 active:scale-95" : "opacity-50"}`}
-              >
-                {/* 제목에 따라 '취소' 대신 '확인' 출력 */}
-                {(msgPopup.onConfirm && msgPopup.title !== (lang === 'ko' ? "오늘의 출석 보상" : "DAILY GIFT")) 
-                  ? t('settings', 'cancel') 
-                  : t('settings', 'confirm')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <MessagePopup
+        t={t}
+        lang={lang}
+        popup={msgPopup}
+        canClick={canClickPopup}
+        onClose={() => setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }))}
+        playClickSound={playClickSound}
+      />
     </div>
   );
 }
