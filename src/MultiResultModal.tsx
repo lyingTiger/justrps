@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from './supabaseClient';
+import { checkAndShowAd } from './ResultModal';
 
 interface MultiResultModalProps {
   isOpen: boolean;
@@ -14,6 +15,9 @@ interface MultiResultModalProps {
   configs: any;
   t: (view: string, key: string) => string;
 }
+
+
+
 
 export default function MultiResultModal({ 
   isOpen, roomId, currentUserId, onBackToRoom, onBackToLobby,
@@ -64,6 +68,24 @@ export default function MultiResultModal({
 
     fetchResults();
   }, [isOpen, roomId, currentUserId, configs.multi_rank_bonus_unit]);
+
+
+  // 💉 광고 및 저장 실행 함수 추가
+  const handleMultiFinalAction = async (action: () => void | Promise<void>) => {
+    playClickSound();
+
+    if (currentUserId) {
+      await checkAndShowAd(currentUserId, configs, async () => {
+        await onSaveRewards();
+        await action();
+      });
+    } else {
+      await onSaveRewards();
+      await action();
+    }
+  };
+
+
 
   if (!isOpen) return null;
 
@@ -161,26 +183,21 @@ export default function MultiResultModal({
           </div>
 
           <div className="grid grid-cols-2 gap-3 w-full">
+
               <button 
-                  onClick={async () => { 
-                    playClickSound(); 
-                    await onSaveRewards(); 
-                    onBackToLobby(); 
-                  }}
+                  onClick={() => handleMultiFinalAction(onBackToLobby)} // 💉 수정
                   className="h-14 bg-zinc-800 border border-zinc-600 text-white font-black text-sm rounded-2xl uppercase hover:bg-[#ff9933] hover:text-black active:scale-95 transition-all"
               >
                   {t('resultModal', 'game_lobby')}
               </button>
+
               <button 
-                  onClick={async () => { 
-                    playClickSound(); 
-                    await onSaveRewards(); 
-                    onBackToRoom(); 
-                  }}
+                  onClick={() => handleMultiFinalAction(onBackToRoom)} // 💉 수정
                   className="h-14 bg-zinc-800 border border-zinc-600 text-white font-black text-sm rounded-2xl uppercase hover:bg-[#ff9933] hover:text-black active:scale-95 transition-all"
               >
                   {t('resultModal', 'back_to_room')}
               </button>
+
           </div>
         </div>
       </div>

@@ -1,4 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { supabase } from './supabaseClient';
+
+declare var adBreak: any;
 
 interface ResultModalProps {
   isOpen: boolean;
@@ -23,6 +26,30 @@ interface ResultModalProps {
   onSaveGame: (mode: string, round: number, entryTime: number) => Promise<void>;
 }
 
+export const checkAndShowAd = async (userId: string, configs: any, onComplete: () => void) => {
+  try {
+    const { data } = await supabase.rpc('increment_play_count', { user_id: userId });
+    
+    // 💡 [수정] configs 인자를 사용하여 원격 구성값 참조
+    const targetFrequency = parseInt(configs?.ad_frequency || '5');
+    
+    if (data && data % targetFrequency === 0 && typeof adBreak === 'function') {
+      adBreak({
+        type: 'reward',
+        name: 'play_limit_reached',
+        beforeAd: () => console.log("Ad starting"),
+        afterAd: () => onComplete(),
+        adDismissed: () => onComplete(),
+      });
+    } else {
+      onComplete();
+    }
+  } catch (e) {
+    console.error("Ad logic error:", e);
+    onComplete();
+  }
+};
+
 export default function ResultModal({ 
   isOpen, mode, round, time, earnedCoins, sessionItems, userCoins, isNewRecord, 
   continueCount, continueCost, onContinue, onRetry, onLobby, onShop,
@@ -42,6 +69,25 @@ export default function ResultModal({
       return () => clearTimeout(timer);
     }
   }, [isOpen]);
+
+
+  // 💉 공통 실행 로직을 함수로 분리
+  const handleFinalAction = async (action: () => void) => {
+    if (!canClick) return;
+    playClickSound();
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      // 🚀 광고 체크 후 보상 저장 및 이동
+      await checkAndShowAd(user.id, configs, async () => {
+        await onSaveRewards();
+        action();
+      });
+    } else {
+      await onSaveRewards();
+      action();
+    }
+  };
 
 
   // 💉 획득한 아이템이 있는지 확인하는 헬퍼
@@ -216,33 +262,19 @@ export default function ResultModal({
 
             <div className="w-full grid grid-cols-2 gap-3">
                 <button 
-                    onClick={async () => {
-                      if (!canClick) return;
-                      playClickSound();
-                      await onSaveRewards();
-                      onRetry(); 
-                    }}
+                    onClick={() => handleFinalAction(onRetry)} // 💉 수정
                     disabled={!canClick}
                     className={`flex-1 h-10 rounded-2xl font-bold text-sm uppercase tracking-widest transition-all border
-                    ${canClick 
-                      ? 'bg-zinc-800 text-white border-zinc-700 hover:bg-[#FF9900] hover:text-black active:scale-95' 
-                      : 'bg-zinc-900 text-zinc-600 border-zinc-800 opacity-50 cursor-not-allowed'}`}
+                    ${canClick ? 'bg-zinc-800 text-white border-zinc-700 hover:bg-[#FF9900] hover:text-black active:scale-95' : 'bg-zinc-900 text-zinc-600 border-zinc-800 opacity-50 cursor-not-allowed'}`}
                 >
                     {t('retry')}
                 </button>
 
                 <button 
-                    onClick={async () => {
-                      if (!canClick) return;
-                      playClickSound();
-                      await onSaveRewards();
-                      onLobby(); 
-                    }}
+                    onClick={() => handleFinalAction(onLobby)} // 💉 수정
                     disabled={!canClick}
                     className={`flex-1 h-10 rounded-2xl font-bold text-sm uppercase tracking-widest transition-all border
-                    ${canClick 
-                      ? 'bg-zinc-800 text-white border-zinc-700 hover:bg-[#FF9900] hover:text-black active:scale-95' 
-                      : 'bg-zinc-900 text-zinc-600 border-zinc-800 opacity-50 cursor-not-allowed'}`}
+                    ${canClick ? 'bg-zinc-800 text-white border-zinc-700 hover:bg-[#FF9900] hover:text-black active:scale-95' : 'bg-zinc-900 text-zinc-600 border-zinc-800 opacity-50 cursor-not-allowed'}`}
                 >
                     {t('game_lobby')}
                 </button>
