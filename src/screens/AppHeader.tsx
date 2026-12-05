@@ -11,6 +11,7 @@ interface AppHeaderProps {
   onOpenInfo: () => void;
   onLogoClick: () => void;
   onLogout: () => void;
+  isAdmin: boolean;
   visitorStats: { today: number; total: number };
   userNickname: string;
   userCoins: number;
@@ -19,7 +20,7 @@ interface AppHeaderProps {
 
 export default function AppHeader({
   t, isSettingsMenuOpen, onToggleSettingsMenu, isUserMenuOpen, onToggleUserMenu,
-  onOpenSettings, onOpenInfo, onLogoClick, onLogout, visitorStats, userNickname, userCoins, playClickSound,
+  onOpenSettings, onOpenInfo, onLogoClick, onLogout, isAdmin, visitorStats, userNickname, userCoins, playClickSound,
 }: AppHeaderProps) {
   return (
     <header className="w-full h-14 border-b border-zinc-800 bg-black sticky top-0 z-50 flex-none animate-in fade-in duration-300">
@@ -37,6 +38,11 @@ export default function AppHeader({
               <div className="absolute left-0 mt-3 w-30 bg-zinc-900 border border-zinc-800 rounded-lg py-0 z-[100] shadow-2xl">
                 <button onClick={onOpenSettings} className="w-full text-left px-4 py-2 text-xs hover:bg-zinc-800 font-bold uppercase">{t('settings', 'language')}</button>
                 <button onClick={onOpenInfo} className="w-full text-left px-4 py-2 text-xs hover:bg-zinc-800 font-bold uppercase text-zinc-300 hover:text-white">{t('settings', 'game_info')}</button>
+                {/* 관리자 전용, PC(넓은 화면)에서만 */}
+                {isAdmin && (
+                  <a href="/dashboard" target="_blank" rel="noopener" onClick={() => playClickSound()}
+                     className="hidden lg:block w-full text-left px-4 py-2 text-xs hover:bg-zinc-800 font-bold uppercase text-[#0099CC] hover:text-white whitespace-nowrap">DASHBOARD</a>
+                )}
               </div>
             )}
           </div>

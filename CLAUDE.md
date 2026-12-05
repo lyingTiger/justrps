@@ -83,6 +83,12 @@ npm run dev        # http://localhost:5173
 
 - **방 권한 정리** (마이그레이션 `lock_down_rooms`): 방 만들기 `create_room`, 입장 `join_room`(비밀번호·인원·강퇴 확인), 강퇴 `kick_player`(방장만, `room_bans`에 기록해 재입장 불가), 라운드 1등 시간 `record_round_clear`(참가자만, 처음 한 번만)는 서버 함수로만. 비밀번호는 `room_passwords`(읽기 불가)에 두고 `rooms.has_password`만 공개. `rooms`는 직접 추가·삭제 불가, 방장은 `status`·`round_clear_times`·`first_cleared_*`만 수정. `room_participants`는 직접 추가 불가, 삭제는 본인 행만. 방 나가기는 본인 참가 기록만 지우면 트리거가 방장 위임·빈 방 삭제
 
+- **운영 대시보드 `/dashboard`** (2026-12-05): 별도 페이지 `dashboard/index.html` → `src/dashboard/AdminDashboard.tsx` (Vite 2페이지 빌드, `vercel.json`이 `/dashboard` 연결, 광고·검색 노출 없음)
+  - 데이터는 서버 함수 `admin_dashboard()` 하나 (관리자만, 서버 사용량·테이블 용량·30일 게임·24시간 게임·모드·의심 기록). 관리자 목록은 `admin_users`(읽기 불가), 확인은 `is_admin()` (마이그레이션 `add_admin_dashboard`)
+  - 게임 화면 왼쪽 메뉴에 관리자·PC(lg 이상)일 때만 DASHBOARD 링크
+  - 공용 코드는 `assets/chunk-*.js`로 빌드 (게임 입력 파일 `index-*.js` 이름은 `useVersionCheck`가 사용하므로 유지)
+  - API 요청 수·데이터 전송량은 DB에서 못 셈 → Supabase Usage 화면
+
 ## 알려진 문제
 - 시드를 알면 봇으로 정답을 누를 수 있어 자동 입력 자체는 막을 수 없음 → 의심 기록 확인으로 대응
 

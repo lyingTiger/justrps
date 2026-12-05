@@ -66,6 +66,12 @@ export default function App() {
   // ------------------------------------------------------------------
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  // 관리자면 PC 메뉴에 운영 대시보드 링크 표시 (권한 확인은 서버 함수 is_admin, 데이터는 admin_dashboard가 다시 확인)
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    if (!currentUserId) { setIsAdmin(false); return; }
+    supabase.rpc('is_admin').then(({ data }) => setIsAdmin(data === true));
+  }, [currentUserId]);
   const [currentRoomMode, setCurrentRoomMode] = useState<string>('DRAW MODE');
   const [userNickname, setUserNickname] = useState(localStorage.getItem('cached_nickname') || 'Loading...');
   const [userCoins, setUserCoins] = useState(parseInt(localStorage.getItem('cached_coins') || '0'));
@@ -1308,6 +1314,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
           onOpenInfo={() => { handleLeaveAllRooms(); playClickSound(); setView('info'); }}
           onLogoClick={() => { handleLeaveAllRooms(); playClickSound(); if(currentRoomId) leaveCurrentRoom(); setView('lobby'); }}
           onLogout={handleLogout}
+          isAdmin={isAdmin}
           visitorStats={visitorStats}
           userNickname={userNickname}
           userCoins={userCoins}
