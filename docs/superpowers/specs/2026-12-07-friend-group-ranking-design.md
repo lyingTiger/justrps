@@ -80,6 +80,12 @@
 - 손글씨 느낌 폰트(Google Fonts "Poor Story")로 "같이 한 판 할래?" 초대 문구, 노란색(`#FFD400`), 수평 정렬
 - 문구는 `t()` 번역 체계를 따라 한국어/영어 전환
 
+**순위 표시 규칙** (혼자 하기 공유 카드, 친구 그룹 순위표):
+- 내가 친구 그룹 top3 안: 기존 설계대로 top3만 표시 (내 줄 강조).
+- 내가 top3 밖: 1~3위 아래에 구분선을 넣고, 그 아래 내 줄(예: "7위 나 9R")과 "3위까지 N라운드!" 한 줄을 추가로 보여준다.
+- 친구가 2명 이하: 비는 순위 자리에 "친구 초대하기" 문구를 넣는다 (누르면 초대 링크 공유로 연결).
+- 친구가 0명: 친구 순위표 대신 내 기록을 크게 보여준다.
+
 확정된 시안 (혼자 하기 / 멀티플레이):
 
 ![혼자 하기 결과 화면 공유 카드](./assets/solo_share_card.png)
@@ -107,7 +113,7 @@
 
 - **주기**: 한 달, 매달 1일 0시 KST에 시즌 전환.
 - **기록 보존**: 기존 `mode_records`(all-time 최고 기록)는 그대로 유지하고 지우지 않는다. 시즌별 기록은 별도 테이블 `season_records`에 (season_id, mode, user_id, best_round, achieved_at) 형태로 쌓는다. 시즌이 바뀌어도 기존 데이터는 삭제하지 않고, 새 `season_id`로 새 행이 쌓이기 시작한다.
-- **동점 처리**: 같은 기록(라운드 수)이면 먼저 달성한 사람이 위 (achieved_at 오름차순). `flag:'fast'`로 의심 표시된 기록은 친구 그룹/시즌/전체 랭킹 어디에도 포함하지 않는다.
+- **동점 처리**: 같은 기록(라운드 수)이면 먼저 달성한 사람이 위 (achieved_at 오름차순). `flag:'fast'`로 의심 표시된 기록은 친구 그룹/시즌/전체 랭킹과 명예의 전당 전부에서 제외한다 (명예의 전당은 시즌 랭킹 1위를 그대로 저장하므로 자동으로 같은 기준이 적용됨). 현재 실사용자가 없어 전체 랭킹 기준을 바꿔도 기존 순위에 영향이 없으므로, 처음부터 전부 같은 기준으로 통일한다.
 - **명예의 전당**: 시즌 종료 시점(다음 시즌 시작 직전, 매달 1일 0시 KST)에 모드별 1등 유저의 user_id·닉네임(`display_name`)·기록·시즌 정보를 `hall_of_fame` 테이블에 고정 저장한다 (닉네임은 그 시점 값을 스냅샷으로 저장해, 이후 닉네임이 바뀌어도 전당 표시는 변하지 않음). 모드별 1등만 저장 (2등 이하는 저장하지 않음).
 - **보상**: 시즌 1등에게 배지 지급 (아이템 보상은 미정, 아래 "미정 사항" 참고).
 - **랭킹 탭 구성**: `RankingPage.tsx`의 탭을 "이번 시즌 / 친구 / 전체 / 명예의 전당" 4개로 구성한다 (기존 설계의 "전체/내 기록/친구" 탭 구성을 대체).
@@ -127,10 +133,19 @@
 - `hall_of_fame` 테이블 신규: (season_id, mode, user_id, display_name_snapshot, best_round, recorded_at). 시즌 종료 시 모드별 1등만 저장.
 - `profiles.streak_count` 컬럼 추가 (int, default 0), `last_gift_claimed_date` 컬럼 추가 (date, KST 기준 — 스트릭 판정용).
 - `game_configs`에 `streak_day7_coin_bonus`, `streak_day7_item_bonus` 추가.
+- `game_configs`에 `friend_request_daily_limit`(기본 20, 하루에 보낼 수 있는 친구 요청 수, KST 날짜 기준), `friend_code_fail_limit`(기본 10, 1시간 내 친구 코드 오입력 허용 횟수) 추가. 친구 수 자체는 제한 없음 (기존대로 무제한).
+- `friend_code_attempts` 테이블 신규: (user_id, attempted_at). 친구 코드를 잘못 입력했을 때마다 한 행씩 쌓아 최근 1시간 내 실패 횟수를 세는 용도 (오래된 행 정리 방식은 빌더 판단).
 
 ### 서버 함수 (전부 SECURITY DEFINER, `authenticated`만)
 
-- `send_friend_request(p_code text)`: 코드로 상대 프로필 조회 → 본인 코드 입력 방지 → 이미 친구/대기중인 경우 방지 → `friendships` 행 생성 (`status='pending'`).
+**공통 보안 규칙** (이번에 새로 만드는 함수 전부에 적용):
+- SECURITY DEFINER 함수는 RLS를 건너뛰므로, 본인 확인을 함수 안에서 직접 한다.
+- 함수 첫 줄에서 `auth.uid()`를 확인하고, NULL이면 예외를 낸다.
+- 사용자 ID는 파라미터로 받지 않고 항상 `auth.uid()`로 구한다.
+- 수정·삭제 조건에는 반드시 본인(`auth.uid()`)을 포함한다 (예: 친구 요청 수락은 받는 사람(`addressee_id`)이 본인이고 상태가 `pending`인 요청만 가능).
+- `set search_path = public` 지정, `anon`·`public` 실행 권한 회수, `authenticated`에만 권한 부여.
+
+- `send_friend_request(p_code text)`: 코드로 상대 프로필 조회 → 본인 코드 입력 방지 → 이미 친구/대기중인 경우 방지 → `friendships` 행 생성 (`status='pending'`). **제한**: 하루 보낼 수 있는 요청 수는 `friend_request_daily_limit`까지(KST 날짜 기준); 코드가 틀리면 `friend_code_attempts`에 기록하고, 최근 1시간 내 실패가 `friend_code_fail_limit` 이상이면 거부.
 - `accept_friend_request(p_requester_user_id uuid)`: 본인이 상대(`addressee_id`)인 대기중 요청만 수락 가능 → `status='accepted'`로 변경.
 - `remove_friend(p_friend_user_id uuid)`: 본인이 포함된 `friendships` 행만 삭제 가능 (대기중 요청의 거절·취소도 같은 함수로 처리, RLS로 본인 쪽 행만 지울 수 있게 제한).
 - `get_friend_group_ranking(p_mode text)`: 본인 + 수락된(`status='accepted'`) 친구들의 `mode_records` 중 해당 모드 최고 기록을 가져와 순위 정렬해서 반환 (`flag:'fast'` 의심 기록 제외, 동점은 먼저 달성한 순).
@@ -160,3 +175,4 @@
 - 친구 그룹 랭킹에 표시할 모드(혼자 하기 모드 중 어떤 것)는 기존 `RankingPage`의 모드 선택 UI를 그대로 재사용.
 - 받은 친구 요청이 있음을 알리는 방법(배지, 설정 화면 진입 시 표시 등)은 빌더가 기존 UI 패턴 중 적절한 것을 선택.
 - 시즌 전환(매달 1일 0시 KST) 처리 방식(cron/pg_cron으로 전환 작업을 실행 vs 조회 시점에 현재 날짜로 season_id를 계산)은 빌더가 선택 (내 판단: 별도 전환 작업 없이 날짜 계산만으로 현재 season_id를 산출하는 방식 추천 — 전환 실패 위험이 없고 더 단순함).
+- 현재 전체 랭킹(`mode_records` 기준 조회)이 의심 기록(`flag:'fast'`)을 어떻게 처리하는지 확인하고, 다르면 이번에 정한 기준(제외)으로 맞춘다.
