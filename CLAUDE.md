@@ -106,3 +106,6 @@ npm run dev        # http://localhost:5173
 ## 작업 원칙
 - DB 변경과 push는 실제 서비스에 바로 반영되므로 사용자에게 먼저 확인받고 진행
 - 커밋 메시지는 한국어로
+- `main`에 직접 push하지 않고, 작업마다 새 브랜치를 만들어 그 브랜치로 push. 사용자가 확인한 뒤 병합
+- DB를 바꾸는 SQL은 적용 전에 먼저 보여주고 확인받은 뒤 적용. 적용한 SQL은 `supabase/migrations/`에 파일로도 남김
+- 커밋 작성자: `2Hsoft <wankim0916@gmail.com>` (이 저장소의 로컬 git config로 설정됨, `--global`은 건드리지 않음)
