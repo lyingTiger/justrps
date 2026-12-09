@@ -2,6 +2,7 @@ import { supabase } from './supabaseClient';
 import GameEngine from './GameEngine';
 import SettingsPage from './SettingsPage';
 import RankingPage from './RankingPage';
+import { useFriends } from './hooks/useFriends';
 import ResultModal from './ResultModal';
 import MultiplayPage from './MultiplayPage';
 import TutorialPage from './TutorialPage';
@@ -47,6 +48,7 @@ export default function App() {
     playClickSound, playStartSound, playTockSound, playWhickSound, playBeepSound, playIceSound,
   } = useSound();
   const updateReady = useVersionCheck();
+  const { friends, pendingReceived, sendRequest, acceptRequest, removeFriend } = useFriends();
 
   // ------------------------------------------------------------------
   // 💉 개발자 인증 상태 정의
@@ -1300,8 +1302,13 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
             t={(key: string) => t('settings', key)} 
             onChangePassword={handleChangePassword} 
             canChangePassword={authProvider === 'email'}
-            onDeleteAccount={handleDeleteAccount}   
+            onDeleteAccount={handleDeleteAccount}
             referralCode={myReferralCode}
+            friends={friends}
+            pendingReceived={pendingReceived}
+            onSendFriendRequest={sendRequest}
+            onAcceptFriendRequest={acceptRequest}
+            onRemoveFriend={removeFriend}
           />
         )}
 
