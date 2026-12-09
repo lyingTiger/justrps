@@ -176,7 +176,10 @@ export const translations = {
     DRAW: "DRAW",
     LOSE: "LOSE",
     SHUFFLE: "SHUFFLE",
-    EXPERT: "EXPERT"
+    EXPERT: "EXPERT",
+    scope_all: "All",
+    scope_friends: "Friends",
+    friend_scope_hint: "Add friends in Settings to see them here"
     },
 
     // --- 8. 결과 모달 (resultModal) ---
@@ -486,7 +489,10 @@ export const translations = {
     DRAW: "무승부",
     LOSE: "패배",
     SHUFFLE: "무작위",
-    EXPERT: "초고난도"                
+    EXPERT: "초고난도",
+    scope_all: "전체",
+    scope_friends: "친구",
+    friend_scope_hint: "설정 화면에서 친구를 추가해 보세요"
     },
 
     // --- 8. 결과 모달 (resultModal) ---

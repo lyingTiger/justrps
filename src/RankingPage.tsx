@@ -25,6 +25,8 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
   const [rankings, setRankings] = useState<RankingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [myUserId, setMyUserId] = useState<string | null>(null);
+  const [scope, setScope] = useState<'all' | 'friends'>('all');
+  const [friendAloneHint, setFriendAloneHint] = useState(false);
 
   // 💉 닉네임 동적 라벨 생성
   const myBestLabel = `${userNickname}${t('title_my_best')}`;
@@ -44,7 +46,7 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
   // ------------------------------------------------------------------
   useEffect(() => {
     fetchRankings();
-  }, [activeMode, myUserId]);
+  }, [activeMode, myUserId, scope]);
 
   // 2라운드 이하 기록은 랭킹에 표시하지 않음 (바로 끝난 판 제외)
   const MIN_RANK_ROUND = 3;
@@ -52,8 +54,25 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
   const fetchRankings = async () => {
     if (!myUserId && activeMode === myBestLabel) return;
     setLoading(true);
-    
+    setFriendAloneHint(false);
+
     try {
+      if (scope === 'friends' && activeMode !== myBestLabel) {
+        const { data: friendData, error: friendError } = await supabase
+          .rpc('get_friend_group_ranking', { p_mode: activeMode });
+        if (friendError) throw friendError;
+
+        setFriendAloneHint((friendData || []).length === 1 && !!friendData[0]?.is_me);
+        setRankings((friendData || []).map((item: any, index: number) => ({
+          id: item.user_id,
+          best_round: item.best_round,
+          best_time: item.best_time,
+          rank: index + 1,
+          profiles: { display_name: item.display_name || 'Player' }
+        })));
+        return;
+      }
+
       if (activeMode === myBestLabel) {
         // 💉 [수정] 최신순(updated_at)이 아닌 기록 순(best_round DESC, best_time ASC)으로 정렬
         const { data: myAllRecords, error } = await supabase
@@ -178,6 +197,23 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
         })}
       </div>
 
+      {/* 친구 그룹 범위 토글 (내 기록 탭에서는 숨김) */}
+      {activeMode !== myBestLabel && (
+        <div className="w-full flex justify-center gap-6 mb-6">
+          {(['all', 'friends'] as const).map((s) => (
+            <button
+              key={s}
+              onClick={() => { playClickSound(); setScope(s); }}
+              className={`text-[11px] font-black uppercase tracking-widest transition-all ${
+                scope === s ? 'text-[#FF9900]' : 'text-zinc-600 hover:text-zinc-400'
+              }`}
+            >
+              {t(s === 'all' ? 'scope_all' : 'scope_friends')}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* 💉 랭킹 리스트 영역 */}
       <div className="w-full px-2">
         <div className="max-h-[400px] overflow-y-auto no-scrollbar">
@@ -235,6 +271,9 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
             <div className="p-12 text-center text-zinc-800 text-xs font-bold uppercase">{t('no_records')}</div>
           )}
         </div>
+        {scope === 'friends' && friendAloneHint && (
+          <div className="pt-3 text-center text-zinc-600 text-[10px] font-bold uppercase">{t('friend_scope_hint')}</div>
+        )}
       </div>
 
       <style>{`
