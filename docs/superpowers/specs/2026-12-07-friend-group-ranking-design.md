@@ -164,7 +164,7 @@
 
 - `send_friend_request(p_code text)`: 코드로 상대 프로필 조회 → 본인 코드 입력 방지 → 이미 친구/대기중인 경우 방지 → `friendships` 행 생성 (`status='pending'`). **제한**: 하루 보낼 수 있는 요청 수는 `friend_request_daily_limit`까지(KST 날짜 기준); 코드가 틀리면 `friend_code_attempts`에 기록하고, 최근 1시간 내 실패가 `friend_code_fail_limit` 이상이면 거부.
 - `accept_friend_request(p_requester_user_id uuid)`: 본인이 상대(`addressee_id`)인 대기중 요청만 수락 가능 → `status='accepted'`로 변경.
-- `remove_friend(p_friend_user_id uuid)`: 본인이 포함된 `friendships` 행만 삭제 가능 (대기중 요청의 거절·취소도 같은 함수로 처리, RLS로 본인 쪽 행만 지울 수 있게 제한).
+- `remove_friend(p_friend_user_id uuid)`: 본인이 포함된 `friendships` 행만 삭제 가능 (대기중 요청의 거절·취소도 같은 함수로 처리). SECURITY DEFINER라 RLS가 적용되지 않으므로, 함수 안에서 requester_id 또는 addressee_id가 auth.uid()인 행만 삭제한다.
 - `get_friend_group_ranking(p_mode text)`: 본인 + 수락된(`status='accepted'`) 친구들의 `mode_records` 중 해당 모드 최고 기록을 가져와 순위 정렬해서 반환 (`flag:'fast'` 의심 기록 제외, 동점은 먼저 달성한 순, `used_hint` 포함).
 - `get_season_ranking(p_mode text)`: `season_records`에서 현재 시즌·해당 모드 기록을 순위 정렬해서 반환 (`flag:'fast'` 의심 기록 제외, 동점은 먼저 달성한 순, `used_hint` 포함).
 - `get_hall_of_fame()`: `hall_of_fame` 전체 또는 최근 시즌 목록 반환 (`used_hint` 포함).
