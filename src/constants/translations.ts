@@ -86,6 +86,7 @@ export const translations = {
       friend_err_already_exists: "Already friends or pending",
       friend_err_daily_limit: "Too many requests today",
       friend_err_too_many_fails: "Too many wrong codes, try later",
+      friend_err_error: "Something went wrong, try again",
       friend_request_sent: "Request sent!",
     },
 
@@ -399,6 +400,7 @@ export const translations = {
       friend_err_already_exists: "이미 친구거나 요청이 대기중이에요",
       friend_err_daily_limit: "오늘 보낼 수 있는 요청을 다 썼어요",
       friend_err_too_many_fails: "코드를 너무 많이 틀렸어요. 잠시 후 다시 시도해주세요",
+      friend_err_error: "문제가 발생했어요. 다시 시도해주세요",
       friend_request_sent: "요청을 보냈어요!",
     },
 
