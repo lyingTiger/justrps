@@ -50,4 +50,18 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
   - 테스트 중 Supabase 대시보드의 "Confirm email"을 임시로 껐다가 테스트 후 다시 켬
   - PR #1(`claude/friend-group-ranking`)로 main 병합·배포 완료
 - **랭킹 탭 전환 경쟁 상태 버그 수정** (PR #2, `claude/ranking-race-fix`): 실제 배포 사이트(justrps.com)에서 친구 기능을 직접 확인하던 중 발견. 전체/친구 랭킹 탭을 빠르게 전환하면 먼저 보낸(느린) 요청의 응답이 나중에 도착해 최신 탭 결과를 덮어쓰는 문제 — 친구 0명 계정의 "친구" 탭에 "전체" 탭의 다른 유저 기록이 그대로 보였음(서버 함수 권한 제한은 SQL로 재확인해 정상, 화면 표시만의 문제). `RankingPage.tsx`의 조회 `useEffect`에 취소 플래그 추가로 해결, 네트워크 지연 재현으로 수정 확인 후 main 병합·배포 완료
+- **마이그레이션 백필** (브랜치 `claude/backfill-migrations`, main 병합 전): `supabase/migrations/`에 2026-12-09 이전 파일이 전혀 없던 것을 발견. `supabase_migrations.schema_migrations`(원본 그대로 보관됨)에서 2026-12-05 작업 16개를 그대로 복원해 로컬 파일로 남김. 실제 DB는 이미 적용된 내용이라 동작 변화 없음
+
+## 2026-12-09 — 초대 링크(`?ref=`) 1단계 (브랜치 `claude/invite-link`)
+설계 문서(`docs/superpowers/specs/2026-12-07-friend-group-ranking-design.md`)의 "초대 링크" 부분만 구현. 공유 카드(다음 판에서 결과 화면에 공유 버튼 추가하는 것)는 이번 범위 밖, 다음 PR에서 이어감.
+
+- **확인 결과(코드 변경 전 보고)**: 추천 코드 보상 로직은 `profiles.referral_code`/`pending_referral_code`/`referred_by` + 트리거 `handle_new_user()` + RPC `claim_referral()`로 이미 살아 있음(이메일 가입만). 설정 화면의 "내 추천 코드"와 "친구 코드 입력"은 같은 `profiles.referral_code` 값 — 친구 코드로 그대로 써도 됨. 반면 **구글·카카오 OAuth 가입은 `signUp({ options: { data } })`를 거치지 않아 추천 코드를 전달할 방법이 없는 구조적 공백**이었음 (이번에 같이 메움). 네이버는 애플 로그인과 같이 다음에 처리하기로 함(이번 범위 제외)
+- **DB**: `set_pending_referral(p_code)` 추가 (마이그레이션 `20261209203203_add_set_pending_referral`) — OAuth 로그인 뒤 클라이언트가 localStorage에 남은 추천 코드를 서버에 넘기면 `profiles.pending_referral_code`에 채워 넣음. 가입(`auth.users.created_at`) 24시간 이내 + 아직 추천 미처리(`pending_referral_code is null and referred_by is null`)일 때만 동작 — 오래된 계정이 나중에 링크를 눌러도 아무것도 바뀌지 않음(보상 지급은 그대로 기존 `claim_referral()`이 처리)
+- **프론트(`src/App.tsx`)**:
+  - 첫 접속 시 `?ref=` 값을 `localStorage['pending_ref_code']`에 저장 + 가입 화면 추천 코드 입력에 자동으로 채워 넣음(마운트 1회 `useEffect`)
+  - 구글·카카오 로그인은 리다이렉트로 `?ref=`가 사라지므로, 복귀 후 `fetchUserData`에서 `localStorage`에 남은 값을 `set_pending_referral` RPC로 전달 → 성공 여부와 무관하게 로컬 값은 그 시점에 삭제(이미 쓸모가 끝났으므로)
+  - 이메일 가입은 `signUp()` 성공 시점에 바로 `localStorage['pending_ref_code']`를 지움(서버 트리거가 이미 `pending_referral_code`를 받아 둔 뒤라서 로컬 값은 더 필요 없음)
+  - 링크만으로는 친구가 되지 않음 — 친구 추가 코드는 그대로 두고 손대지 않음
+- **테스트**: `npm run build` 통과, 로컬 dev 서버 + Playwright로 `?ref=xxxxx` 첫 방문 → `localStorage` 저장 및 대문자 변환, `?ref=` 없는 재방문(OAuth 리다이렉트 흉내)에도 값 유지, 회원가입 화면 전환 시 추천 코드 입력창에 자동 채워짐을 확인. 실제 OAuth 전체 흐름과 이메일 가입 완료 테스트는 운영 DB에 실제 계정이 남는 문제로 이번 자동 테스트에서는 생략 — 아래 "테스트 방법" 참고
+
 
