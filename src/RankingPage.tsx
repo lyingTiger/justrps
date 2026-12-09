@@ -45,13 +45,15 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
   // 💉 [데이터] 모드 변경 시 랭킹 데이터 갱신
   // ------------------------------------------------------------------
   useEffect(() => {
-    fetchRankings();
+    let cancelled = false;
+    fetchRankings(() => cancelled);
+    return () => { cancelled = true; };
   }, [activeMode, myUserId, scope]);
 
   // 2라운드 이하 기록은 랭킹에 표시하지 않음 (바로 끝난 판 제외)
   const MIN_RANK_ROUND = 3;
 
-  const fetchRankings = async () => {
+  const fetchRankings = async (isCancelled: () => boolean) => {
     if (!myUserId && activeMode === myBestLabel) return;
     setLoading(true);
     setFriendAloneHint(false);
@@ -61,6 +63,7 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
         const { data: friendData, error: friendError } = await supabase
           .rpc('get_friend_group_ranking', { p_mode: activeMode });
         if (friendError) throw friendError;
+        if (isCancelled()) return;
 
         setFriendAloneHint((friendData || []).length === 1 && !!friendData[0]?.is_me);
         setRankings((friendData || []).map((item: any, index: number) => ({
@@ -84,6 +87,7 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
           .order('best_time', { ascending: true });   // 시간 짧은 순
 
         if (error) throw error;
+        if (isCancelled()) return;
 
         setRankings((myAllRecords || []).map((item: any) => ({
           id: item.user_id,
@@ -144,11 +148,12 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
           });
         }
       }
+      if (isCancelled()) return;
       setRankings(formattedRankings);
     } catch (err: any) {
       console.error("랭킹 로드 실패:", err.message);
     } finally {
-      setLoading(false);
+      if (!isCancelled()) setLoading(false);
     }
   };
 
