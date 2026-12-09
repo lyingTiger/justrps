@@ -38,3 +38,7 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
   - 공용 코드는 `assets/chunk-*.js`로 빌드 (게임 입력 파일 `index-*.js` 이름은 `useVersionCheck`가 사용하므로 유지)
   - API 요청 수·데이터 전송량은 DB에서 못 셈 → Supabase Usage 화면
 
+## 2026-12-09
+- **작업 규칙 추가** (CLAUDE.md): main 직접 push 금지(브랜치로 작업 후 사용자 확인 뒤 병합), DB 변경 SQL 사전 확인 후 `supabase/migrations/`에 기록, 커밋 작성자 `2Hsoft <wankim0916@gmail.com>` 고정, 대화·모델·토큰 절약 관련 세부 규칙
+- **친구 그룹 랭킹 & 시즌제 설계 확정** (`docs/superpowers/specs/2026-12-07-friend-group-ranking-design.md`): 친구 관계를 요청/수락 방식으로 변경, 초대 링크(`?ref=`)는 추천 전용으로 분리, 시즌제(월 1회, `season_records`)와 명예의 전당(`hall_of_fame`) 신설, 동점·의심 기록(`flag:'fast'`) 처리 기준 통일, 친구 요청 횟수 제한, 서버 함수 공통 보안 규칙(SECURITY DEFINER에서 `auth.uid()` 직접 확인), 공유 카드 순위 표시 규칙(top3 밖·동률·친구 0명, 힌트 사용 아이콘)과 멀티플레이 결과 카드 적용, 일일 보상을 7일 고정 아이템 스케줄(STOP→SWITCH→MONO→HEAL→HINT→HINT×2→FLASH, 코인 없음)로 확정
+
