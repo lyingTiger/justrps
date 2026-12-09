@@ -41,4 +41,11 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
 ## 2026-12-09
 - **작업 규칙 추가** (CLAUDE.md): main 직접 push 금지(브랜치로 작업 후 사용자 확인 뒤 병합), DB 변경 SQL 사전 확인 후 `supabase/migrations/`에 기록, 커밋 작성자 `2Hsoft <wankim0916@gmail.com>` 고정, 대화·모델·토큰 절약 관련 세부 규칙
 - **친구 그룹 랭킹 & 시즌제 설계 확정** (`docs/superpowers/specs/2026-12-07-friend-group-ranking-design.md`): 친구 관계를 요청/수락 방식으로 변경, 초대 링크(`?ref=`)는 추천 전용으로 분리, 시즌제(월 1회, `season_records`)와 명예의 전당(`hall_of_fame`) 신설, 동점·의심 기록(`flag:'fast'`) 처리 기준 통일, 친구 요청 횟수 제한, 서버 함수 공통 보안 규칙(SECURITY DEFINER에서 `auth.uid()` 직접 확인), 공유 카드 순위 표시 규칙(top3 밖·동률·친구 0명, 힌트 사용 아이콘)과 멀티플레이 결과 카드 적용, 일일 보상을 7일 고정 아이템 스케줄(STOP→SWITCH→MONO→HEAL→HINT→HINT×2→FLASH, 코인 없음)로 확정
+- **친구 그룹 랭킹 구현** (설계 중 "1. 친구 관계" + 랭킹 탭 부분만, 브랜치 `claude/friend-group-ranking`). 시즌제·명예의 전당·힌트 아이템·연속 보상·공유 카드는 이번 범위 밖, 다음 계획에서 이어감
+  - DB: `friendships`(요청/수락, `requester_id`·`addressee_id`·`status`, 본인 행만 조회하는 RLS), `friend_code_attempts`(코드 오입력 기록, 직접 접근 불가), `mode_records.flag` 컬럼 추가, `game_configs`에 `friend_request_daily_limit`(20)·`friend_code_fail_limit`(10) (마이그레이션 `add_friendships_schema`)
+  - 서버 함수: `send_friend_request`(코드로 요청, 하루 한도·1시간 오입력 한도 확인), `accept_friend_request`, `remove_friend`, `get_friend_group_ranking(mode)`(본인+수락된 친구만, `flag:'fast'` 제외, 다른 랭킹 탭과 동일하게 `best_round>=3`만) — 전부 `authenticated`만 실행 가능 (마이그레이션 `add_friend_functions`, 이후 `friend_ranking_min_round_and_request_race_guard`에서 최소 라운드 필터·동시 요청 경쟁 상태 보완)
+  - `sync_game_session`도 같은 마이그레이션에서 `mode_records` upsert에 `flag` 칼럼을 포함하도록 재정의(동작은 그대로, `flag` 저장만 추가) — 안티치트 핵심 함수라 다음에 또 건드릴 일이 있으면 별도 마이그레이션으로 분리 권장
+  - 프론트: `src/hooks/useFriends.ts`(친구 목록·대기 요청 조회/요청/수락/삭제), 설정 화면에 친구 코드 입력·요청·수락/거절·삭제 UI, 랭킹 화면에 전체/친구 범위 토글
+  - 실제 가입 테스트 중 발견해 같이 고친 버그: 로그인(새로고침 없이)만으로는 `useFriends`가 갱신되지 않아 친구 목록이 계속 비어 보이던 문제(로그인/로그아웃 시 `refreshFriends()` 호출하도록 수정), 친구 랭킹에 3라운드 미만 기록이 섞여 나오던 문제, 친구 요청 거의 동시 전송 시 처리 안 된 예외가 노출될 수 있던 문제, RPC 자체 실패 시 번역 키가 그대로 노출되던 문제
+  - 테스트 중 Supabase 대시보드의 "Confirm email"을 임시로 꺼서 가입 테스트를 진행함 — **다시 켜야 함** (다음 세션에서 확인 필요)
 

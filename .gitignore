@@ -16,3 +16,6 @@ build/
 .DS_Store
 .vercel
 .env*.local
+
+# superpowers 플랜 실행 작업공간 (ledger·브리핑, 레포에 남기지 않음)
+.superpowers/

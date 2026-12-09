@@ -72,6 +72,22 @@ export const translations = {
       copied: "Copied",
       nickname_empty: "Please enter a nickname.",
       nickname_failed: "Could not change the nickname.\nPlease try again.",
+      friend_section_title: "Friends",
+      friend_code_placeholder: "Friend code",
+      friend_send_request_btn: "Send Request",
+      friend_pending_title: "Friend Requests",
+      friend_accept_btn: "Accept",
+      friend_reject_btn: "Reject",
+      friend_list_title: "My Friends",
+      friend_remove_btn: "Remove",
+      friend_empty: "No friends yet",
+      friend_err_not_found: "No user with that code",
+      friend_err_self: "That's your own code",
+      friend_err_already_exists: "Already friends or pending",
+      friend_err_daily_limit: "Too many requests today",
+      friend_err_too_many_fails: "Too many wrong codes, try later",
+      friend_err_error: "Something went wrong, try again",
+      friend_request_sent: "Request sent!",
     },
 
     // --- 5. 시스템 메시지 및 팝업 (popup) ---
@@ -161,7 +177,10 @@ export const translations = {
     DRAW: "DRAW",
     LOSE: "LOSE",
     SHUFFLE: "SHUFFLE",
-    EXPERT: "EXPERT"
+    EXPERT: "EXPERT",
+    scope_all: "All",
+    scope_friends: "Friends",
+    friend_scope_hint: "Add friends in Settings to see them here"
     },
 
     // --- 8. 결과 모달 (resultModal) ---
@@ -367,6 +386,22 @@ export const translations = {
       copied: "복사됨",
       nickname_empty: "닉네임을 입력해 주세요.",
       nickname_failed: "닉네임을 바꾸지 못했습니다.\n잠시 후 다시 시도해 주세요.",
+      friend_section_title: "친구",
+      friend_code_placeholder: "친구 코드",
+      friend_send_request_btn: "요청 보내기",
+      friend_pending_title: "받은 친구 요청",
+      friend_accept_btn: "수락",
+      friend_reject_btn: "거절",
+      friend_list_title: "친구 목록",
+      friend_remove_btn: "삭제",
+      friend_empty: "아직 친구가 없어요",
+      friend_err_not_found: "그런 코드를 쓰는 유저가 없어요",
+      friend_err_self: "내 코드는 입력할 수 없어요",
+      friend_err_already_exists: "이미 친구거나 요청이 대기중이에요",
+      friend_err_daily_limit: "오늘 보낼 수 있는 요청을 다 썼어요",
+      friend_err_too_many_fails: "코드를 너무 많이 틀렸어요. 잠시 후 다시 시도해주세요",
+      friend_err_error: "문제가 발생했어요. 다시 시도해주세요",
+      friend_request_sent: "요청을 보냈어요!",
     },
 
     // --- 5. 시스템 메시지 및 팝업 (popup) ---
@@ -456,7 +491,10 @@ export const translations = {
     DRAW: "무승부",
     LOSE: "패배",
     SHUFFLE: "무작위",
-    EXPERT: "초고난도"                
+    EXPERT: "초고난도",
+    scope_all: "전체",
+    scope_friends: "친구",
+    friend_scope_hint: "설정 화면에서 친구를 추가해 보세요"
     },
 
     // --- 8. 결과 모달 (resultModal) ---

@@ -2,6 +2,7 @@ import { supabase } from './supabaseClient';
 import GameEngine from './GameEngine';
 import SettingsPage from './SettingsPage';
 import RankingPage from './RankingPage';
+import { useFriends } from './hooks/useFriends';
 import ResultModal from './ResultModal';
 import MultiplayPage from './MultiplayPage';
 import TutorialPage from './TutorialPage';
@@ -47,6 +48,7 @@ export default function App() {
     playClickSound, playStartSound, playTockSound, playWhickSound, playBeepSound, playIceSound,
   } = useSound();
   const updateReady = useVersionCheck();
+  const { friends, pendingReceived, sendRequest, acceptRequest, removeFriend, refresh: refreshFriends } = useFriends();
 
   // ------------------------------------------------------------------
   // 💉 개발자 인증 상태 정의
@@ -631,9 +633,10 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         // ✨ [추가] 로그아웃 시 현재 참여 중인 모든 방에서 퇴장 처리
         handleLeaveAllRooms(); 
         
-        lastFetchedId.current = null; 
+        lastFetchedId.current = null;
         resetUserState();
-      } 
+        refreshFriends();
+      }
       else if (session?.user) {
         const userId = session.user.id;
         // 구글·카카오 로그인 후 돌아왔을 때 다른 곳의 기존 접속 끊기 (콜백 안에서 바로 부르면 멈출 수 있어 setTimeout)
@@ -648,7 +651,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         }
         if (lastFetchedId.current === userId) return;
         lastFetchedId.current = userId;
-        fetchUserData(userId); 
+        fetchUserData(userId);
+        refreshFriends();
       }
     });
 
@@ -1300,8 +1304,13 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
             t={(key: string) => t('settings', key)} 
             onChangePassword={handleChangePassword} 
             canChangePassword={authProvider === 'email'}
-            onDeleteAccount={handleDeleteAccount}   
+            onDeleteAccount={handleDeleteAccount}
             referralCode={myReferralCode}
+            friends={friends}
+            pendingReceived={pendingReceived}
+            onSendFriendRequest={sendRequest}
+            onAcceptFriendRequest={acceptRequest}
+            onRemoveFriend={removeFriend}
           />
         )}
 
