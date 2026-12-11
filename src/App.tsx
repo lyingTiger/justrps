@@ -664,14 +664,27 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
     };
     window.addEventListener('beforeunload', handleBeforeUnload);
 
-    return () => { 
-      subscription.unsubscribe(); 
+    return () => {
+      subscription.unsubscribe();
       // 💉 클린업 시 이벤트 제거
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };
   }, [currentUserId]);
 
 
+
+  // 🎁 모르고 앱을 닫았다 다시 돌아와도(백그라운드 복귀·탭 재방문), 그날 아직 못 받은 출석 보상 팝업이 다시 뜨게
+  // (hasCheckedDailyRef는 한 번 뜨면 계속 막아 두는 플래그라서, 앱이 다시 보일 때마다 풀어 주고 재확인)
+  useEffect(() => {
+    const handleVisible = () => {
+      if (document.visibilityState === 'visible' && currentUserId) {
+        hasCheckedDailyRef.current = false;
+        fetchUserData(currentUserId);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisible);
+    return () => document.removeEventListener('visibilitychange', handleVisible);
+  }, [currentUserId]);
 
 
   // ------------------------------------------------------------------
