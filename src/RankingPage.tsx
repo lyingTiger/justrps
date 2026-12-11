@@ -27,6 +27,7 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
   const [myUserId, setMyUserId] = useState<string | null>(null);
   const [scope, setScope] = useState<'all' | 'friends'>('all');
   const [friendAloneHint, setFriendAloneHint] = useState(false);
+  const [weekChampion, setWeekChampion] = useState<{ display_name: string; best_round: number; best_time: number } | null>(null);
 
   // 💉 닉네임 동적 라벨 생성
   const myBestLabel = `${userNickname}${t('title_my_best')}`;
@@ -57,11 +58,14 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
     if (!myUserId && activeMode === myBestLabel) return;
     setLoading(true);
     setFriendAloneHint(false);
+    setWeekChampion(null);
 
     try {
       if (scope === 'friends' && activeMode !== myBestLabel) {
-        const { data: friendData, error: friendError } = await supabase
-          .rpc('get_friend_group_ranking', { p_mode: activeMode });
+        const [{ data: friendData, error: friendError }, { data: championData }] = await Promise.all([
+          supabase.rpc('get_friend_group_ranking', { p_mode: activeMode }),
+          supabase.rpc('get_friend_week_champion', { p_mode: activeMode })
+        ]);
         if (friendError) throw friendError;
         if (isCancelled()) return;
 
@@ -73,6 +77,10 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
           rank: index + 1,
           profiles: { display_name: item.display_name || 'Player' }
         })));
+        const champion = (championData || [])[0];
+        setWeekChampion(champion
+          ? { display_name: champion.display_name || 'Player', best_round: champion.best_round, best_time: champion.best_time }
+          : null);
         return;
       }
 
@@ -216,6 +224,15 @@ export default function RankingPage({ onBack, playClickSound, userNickname, t }:
               {t(s === 'all' ? 'scope_all' : 'scope_friends')}
             </button>
           ))}
+        </div>
+      )}
+
+      {scope === 'friends' && activeMode !== myBestLabel && weekChampion && (
+        <div className="w-full mb-4 px-4 py-2 bg-zinc-900/60 border border-[#FFD700]/30 rounded-lg text-center">
+          <div className="text-[9px] font-black uppercase tracking-widest text-[#FFD700]">{t('last_week_champion')}</div>
+          <div className="text-xs font-bold text-white mt-0.5">
+            {weekChampion.display_name} · {weekChampion.best_round}{t('round_suffix')} {weekChampion.best_time.toFixed(2)}{t('time_suffix')}
+          </div>
         </div>
       )}
 
