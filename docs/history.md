@@ -61,6 +61,6 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
   - `get_friend_group_ranking(mode)`: `mode_records` 대신 `weekly_records` + 이번 주 기준으로 변경 (본인+친구, `flag:'fast'` 제외, `best_round>=3` 조건은 동일)
   - `get_friend_week_champion(mode)` 신규: 지난주(현재 주 - 7일) 친구 그룹 1위를 조회해 `friend_week_champions`에 캐시, 이후 같은 사람이 다시 봐도 같은 결과 반환 (`authenticated`만 실행 가능)
 - 프론트: `RankingPage.tsx` 친구 탭에 "지난주 1위" 카드 추가(`get_friend_week_champion` 호출), 지난주 기록이 없으면(친구가 아예 없었거나 아무도 3라운드 이상 못 깬 경우) 표시 안 함. 번역 키 `last_week_champion` 추가
-- **아직 안 한 것**: `sync_game_session`을 재정의하기 전에 "로컬에서 한 판 플레이해서 기존처럼 기록·코인이 정상 지급되는지 확인"하기로 했었는데, 적용을 먼저 하고 테스트가 빠짐 — 실제 플레이로 재확인 필요
+- **검증**: `sync_game_session`을 재정의하기 전에 로컬 플레이로 먼저 확인하기로 했었는데 적용을 먼저 하고 테스트가 빠졌던 부분 — DB에 1회용 테스트 계정을 만들어 `start_game_session`→`sync_game_session('finish')`를 직접 호출해서 확인(1라운드에서 일부러 오답 → `mode_records`·`weekly_records`에 동일하게 `best_round:1, best_time:0.03` 기록, `get_friend_group_ranking`·`get_friend_week_champion`도 에러 없이 동작). 테스트 계정은 확인 후 완전히 삭제
 - 빌드(`npm run build`) 확인 완료
 
