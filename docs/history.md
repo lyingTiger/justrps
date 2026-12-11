@@ -57,8 +57,6 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
 - **보상 팝업 + 스트릭** (브랜치 `claude/daily-streak-reward`): 확인 버튼 하나로 출석+보상 수령을 같이 처리하는 기존 방식은 유지하고, 모르고 앱을 닫았다 다시 들어와도(백그라운드 복귀·탭 재방문) 그날 못 받은 보상 팝업이 다시 뜨게 수정. `App.tsx`에 `visibilitychange` 리스너를 추가해 앱이 다시 보일 때마다 `hasCheckedDailyRef`를 풀고 `fetchUserData`를 재호출(기존엔 세션당 한 번만 체크해서, 받기 전에 백그라운드로 보냈다가 돌아오면 그날 다시 안 뜨는 문제가 있었음)
   - DB: `profiles.login_streak`(연속 출석일) 컬럼 추가, `claim_daily_gift()`가 어제 받았으면 +1, 아니면 1로 리셋하도록 재정의 (마이그레이션 `add_login_streak`). 화면 표시는 아직 안 함 — 숫자만 쌓아 둠(나중에 오늘의 도전·스트릭 보상에서 사용 예정)
   - 참고: `docs/superpowers/specs/2026-12-07-friend-group-ranking-design.md`에 같은 결정("받기 버튼을 눌러야 스트릭 유지, 안 누르고 하루 지나면 리셋")이 이미 적혀 있었음 — 과거에 한 번 정했던 내용과 일치 확인
-- **친구 탭 랭킹 주간 리셋 + 지난주 1위 명예의 전당**: 매주 월요일 0시 KST 리셋, 지난주 1위(모드별 1명만)는 지우지 않고 닉네임 스냅샷과 함께 보존. 기존 월간 시즌 명예의 전당(`hall_of_fame`, 전체 유저 대상)과는 별개 — 친구 그룹이 사람마다 달라서 "내가 보는 지난주 1위"를 사용자별로 계산·저장
-  - DB: `weekly_records`(친구 탭 전용 주간 최고 기록, `user_id`·`mode`·`week_start` 기준, 직접 접근 불가), `friend_week_champions`(지난주 1위 스냅샷 캐시, 사용자가 처음 조회할 때 한 번만 계산해서 고정 — 별도 cron 없이 조회 시점 계산 방식, 시즌 전환과 같은 패턴). `get_friend_group_ranking`을 `mode_records`(전체기간) 대신 `weekly_records`(이번 주) 기준으로 재정의, `get_friend_week_champion(mode)` 신규 추가. `sync_game_session`에 `weekly_records` upsert 블록 추가(안티치트 핵심 함수라 기존 구조는 그대로 두고 블록만 추가) (마이그레이션 `friend_tab_weekly_reset_and_hall_of_fame`)
-  - "지난주 1위" 화면 표시(UI)는 다음 작업에서 이어감 — 이번엔 DB까지만
+- **친구 탭 랭킹 주간 리셋 + 지난주 1위 명예의 전당**은 별도 브랜치(`claude/friend-weekly-ranking`)로 진행 — 거기서 기록
 - **보류 중**: 4번(오늘의 도전)은 통화로 자세한 규칙을 정했지만 "힌트"·"플래시" 아이템이 아직 코드에 없어 구현 전 추가 설계 필요. 6번(비회원 한 판)은 익명 계정 vs 완전 클라이언트 전용 중 선택 필요
 
