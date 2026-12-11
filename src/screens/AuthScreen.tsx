@@ -21,13 +21,14 @@ interface AuthScreenProps {
   onSubmit: (e: FormEvent) => void;
   onGoogleLogin: () => void;
   onKakaoLogin: () => void;
+  onGuestLogin: () => void;
   playClickSound: () => void;
 }
 
 export default function AuthScreen({
   t, lang, onLanguageChange, isSignUpMode, onToggleSignUpMode,
   email, setEmail, password, setPassword, username, setUsername, referrerName, setReferrerName,
-  loading, onSubmit, onGoogleLogin, onKakaoLogin, playClickSound,
+  loading, onSubmit, onGoogleLogin, onKakaoLogin, onGuestLogin, playClickSound,
 }: AuthScreenProps) {
   // 가입 안내의 약관·개인정보처리방침 링크를 누르면 이 화면 위에 띄움
   const [legal, setLegal] = useState<'terms' | 'privacy' | null>(null);
@@ -122,6 +123,17 @@ export default function AuthScreen({
         >
           {isSignUpMode ? t('main', 'back_to_login') : t('main', 'create_acc')}
         </button>
+
+        {/* 비회원으로 시작하기 (로그인 화면에서만 노출) */}
+        {!isSignUpMode && (
+          <button
+            type="button"
+            onClick={() => { playClickSound(); onGuestLogin(); }}
+            className="w-full text-sm text-zinc-600 hover:text-zinc-400 text-center font-bold mt-2 uppercase"
+          >
+            {t('main', 'guest_login')}
+          </button>
+        )}
 
         {/* 언어 설정 */}
         <div className="flex flex-col items-center mt-12">

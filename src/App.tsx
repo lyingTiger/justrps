@@ -860,6 +860,28 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
 
   // ------------------------------------------------------------------
+  // 💉 [인증] 비회원(익명 계정)으로 시작하기
+  // ------------------------------------------------------------------
+  const handleGuestLogin = async () => {
+    setLoading(true);
+    try {
+      const { error } = await supabase.auth.signInAnonymously();
+      if (error) throw error;
+    } catch (error: any) {
+      console.error("Guest Login Error:", error.message);
+      setMsgPopup({
+        isOpen: true,
+        title: t('popup', 'title_error'),
+        desc: lang === 'ko' ? "비회원 시작에 실패했습니다." : "Failed to start as guest."
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+
+
+  // ------------------------------------------------------------------
   // 💉 모든 방에서 나가기
   // ------------------------------------------------------------------
   const handleLeaveAllRooms = async () => {
@@ -1246,6 +1268,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         onSubmit={handleAuthSubmit}
         onGoogleLogin={handleGoogleLogin}
         onKakaoLogin={handleKakaoLogin}
+        onGuestLogin={handleGuestLogin}
         playClickSound={playClickSound}
       />
     );
