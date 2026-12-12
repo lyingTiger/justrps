@@ -182,7 +182,8 @@ export const translations = {
     EXPERT: "EXPERT",
     scope_all: "All",
     scope_friends: "Friends",
-    friend_scope_hint: "Add friends in Settings to see them here"
+    friend_scope_hint: "Add friends in Settings to see them here",
+    last_week_champion: "Last Week's #1"
     },
 
     // --- 8. 결과 모달 (resultModal) ---
@@ -501,7 +502,8 @@ export const translations = {
     EXPERT: "초고난도",
     scope_all: "전체",
     scope_friends: "친구",
-    friend_scope_hint: "설정 화면에서 친구를 추가해 보세요"
+    friend_scope_hint: "설정 화면에서 친구를 추가해 보세요",
+    last_week_champion: "지난주 1위"
     },
 
     // --- 8. 결과 모달 (resultModal) ---

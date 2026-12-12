@@ -50,6 +50,20 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
   - 테스트 중 Supabase 대시보드의 "Confirm email"을 임시로 껐다가 테스트 후 다시 켬
   - PR #1(`claude/friend-group-ranking`)로 main 병합·배포 완료
 - **랭킹 탭 전환 경쟁 상태 버그 수정** (PR #2, `claude/ranking-race-fix`): 실제 배포 사이트(justrps.com)에서 친구 기능을 직접 확인하던 중 발견. 전체/친구 랭킹 탭을 빠르게 전환하면 먼저 보낸(느린) 요청의 응답이 나중에 도착해 최신 탭 결과를 덮어쓰는 문제 — 친구 0명 계정의 "친구" 탭에 "전체" 탭의 다른 유저 기록이 그대로 보였음(서버 함수 권한 제한은 SQL로 재확인해 정상, 화면 표시만의 문제). `RankingPage.tsx`의 조회 `useEffect`에 취소 플래그 추가로 해결, 네트워크 지연 재현으로 수정 확인 후 main 병합·배포 완료
+- **마이그레이션 백필** (브랜치 `claude/backfill-migrations`, main 병합 전): `supabase/migrations/`에 2026-12-09 이전 파일이 전혀 없던 것을 발견. `supabase_migrations.schema_migrations`(원본 그대로 보관됨)에서 2026-12-05 작업 16개를 그대로 복원해 로컬 파일로 남김. 실제 DB는 이미 적용된 내용이라 동작 변화 없음
+
+## 2026-12-09 — 초대 링크(`?ref=`) 1단계 (브랜치 `claude/invite-link`)
+설계 문서(`docs/superpowers/specs/2026-12-07-friend-group-ranking-design.md`)의 "초대 링크" 부분만 구현. 공유 카드(다음 판에서 결과 화면에 공유 버튼 추가하는 것)는 이번 범위 밖, 다음 PR에서 이어감.
+
+- **확인 결과(코드 변경 전 보고)**: 추천 코드 보상 로직은 `profiles.referral_code`/`pending_referral_code`/`referred_by` + 트리거 `handle_new_user()` + RPC `claim_referral()`로 이미 살아 있음(이메일 가입만). 설정 화면의 "내 추천 코드"와 "친구 코드 입력"은 같은 `profiles.referral_code` 값 — 친구 코드로 그대로 써도 됨. 반면 **구글·카카오 OAuth 가입은 `signUp({ options: { data } })`를 거치지 않아 추천 코드를 전달할 방법이 없는 구조적 공백**이었음 (이번에 같이 메움). 네이버는 애플 로그인과 같이 다음에 처리하기로 함(이번 범위 제외)
+- **DB**: `set_pending_referral(p_code)` 추가 (마이그레이션 `20261209203203_add_set_pending_referral`) — OAuth 로그인 뒤 클라이언트가 localStorage에 남은 추천 코드를 서버에 넘기면 `profiles.pending_referral_code`에 채워 넣음. 가입(`auth.users.created_at`) 24시간 이내 + 아직 추천 미처리(`pending_referral_code is null and referred_by is null`)일 때만 동작 — 오래된 계정이 나중에 링크를 눌러도 아무것도 바뀌지 않음(보상 지급은 그대로 기존 `claim_referral()`이 처리)
+- **프론트(`src/App.tsx`)**:
+  - 첫 접속 시 `?ref=` 값을 `localStorage['pending_ref_code']`에 저장 + 가입 화면 추천 코드 입력에 자동으로 채워 넣음(마운트 1회 `useEffect`)
+  - 구글·카카오 로그인은 리다이렉트로 `?ref=`가 사라지므로, 복귀 후 `fetchUserData`에서 `localStorage`에 남은 값을 `set_pending_referral` RPC로 전달 → 성공 여부와 무관하게 로컬 값은 그 시점에 삭제(이미 쓸모가 끝났으므로)
+  - 이메일 가입은 `signUp()` 성공 시점에 바로 `localStorage['pending_ref_code']`를 지움(서버 트리거가 이미 `pending_referral_code`를 받아 둔 뒤라서 로컬 값은 더 필요 없음)
+  - 링크만으로는 친구가 되지 않음 — 친구 추가 코드는 그대로 두고 손대지 않음
+- **테스트**: `npm run build` 통과, 로컬 dev 서버 + Playwright로 `?ref=xxxxx` 첫 방문 → `localStorage` 저장 및 대문자 변환, `?ref=` 없는 재방문(OAuth 리다이렉트 흉내)에도 값 유지, 회원가입 화면 전환 시 추천 코드 입력창에 자동 채워짐을 확인. 실제 OAuth 전체 흐름과 이메일 가입 완료 테스트는 운영 DB에 실제 계정이 남는 문제로 이번 자동 테스트에서는 생략 — 아래 "테스트 방법" 참고
+
 
 ## 2026-12-11 — 운영 규칙 11개 정리, 1단계 적용(스트릭/보상 팝업)
 사용자가 통화로 11개 운영 규칙(출시 순서, 보상 팝업, 스트릭, 오늘의 도전, 친구 탭 주간 리셋, 비회원 플레이, 추천 보상, 이어하기, 광고 제거 상품, 수익화 순서)을 정리해 지시. 코드 조사 결과 1·7·8·9·10·11번은 이미 일치(코드 변경 불필요), 4번(오늘의 도전)·6번(비회원)은 설계가 더 필요해 보류, 2·3·5번만 이번에 결정·적용.
@@ -59,4 +73,17 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
   - 참고: `docs/superpowers/specs/2026-12-07-friend-group-ranking-design.md`에 같은 결정("받기 버튼을 눌러야 스트릭 유지, 안 누르고 하루 지나면 리셋")이 이미 적혀 있었음 — 과거에 한 번 정했던 내용과 일치 확인
 - **친구 탭 랭킹 주간 리셋 + 지난주 1위 명예의 전당**은 별도 브랜치(`claude/friend-weekly-ranking`)로 진행 — 거기서 기록
 - **보류 중**: 4번(오늘의 도전)은 통화로 자세한 규칙을 정했지만 "힌트"·"플래시" 아이템이 아직 코드에 없어 구현 전 추가 설계 필요. 6번(비회원 한 판)은 익명 계정 vs 완전 클라이언트 전용 중 선택 필요
+
+## 2026-12-11 — 친구 탭 랭킹 주간 리셋 + 지난주 1위 명예의 전당 (브랜치 `claude/friend-weekly-ranking`)
+통화로 정리한 운영 규칙 11개 중 5번("친구 탭 랭킹은 매주 리셋하고, 지난주 1등 기록은 남겨서 보여 준다")을 구현. 2·3번(보상 팝업·스트릭)은 별도 브랜치 `claude/daily-streak-reward`(PR #5)에서 진행.
+
+- **설계**: 전체 기간 `mode_records` 기준이던 친구 탭 랭킹을 "이번 주(월요일 0시 KST 리셋)" 기준으로 변경. 명예의 전당은 기존 월간 글로벌 `hall_of_fame`(`docs/superpowers/specs/2026-12-07-friend-group-ranking-design.md`)과 달리 친구 그룹이 사람마다 달라서, 조회하는 사람 기준으로 "지난주 1위"를 처음 조회될 때 한 번 계산해 고정 저장하는 방식 채택(별도 전환 배치 없음). 사용자 확인: "일등만"(2·3등은 남기지 않음)
+- DB (마이그레이션 `friend_tab_weekly_reset_and_hall_of_fame`):
+  - `weekly_records`(user_id, mode, week_start별 최고 기록), `friend_week_champions`(user_id별로 본 "지난주 1위" 스냅샷, 닉네임은 그 시점 값으로 고정) 테이블 추가 — 둘 다 RPC로만 접근(직접 조회 불가)
+  - `sync_game_session` 재정의: 기존 `mode_records`(전체기간) upsert 옆에 `weekly_records`(이번 주) upsert 추가 (판정 로직 자체는 변경 없음)
+  - `get_friend_group_ranking(mode)`: `mode_records` 대신 `weekly_records` + 이번 주 기준으로 변경 (본인+친구, `flag:'fast'` 제외, `best_round>=3` 조건은 동일)
+  - `get_friend_week_champion(mode)` 신규: 지난주(현재 주 - 7일) 친구 그룹 1위를 조회해 `friend_week_champions`에 캐시, 이후 같은 사람이 다시 봐도 같은 결과 반환 (`authenticated`만 실행 가능)
+- 프론트: `RankingPage.tsx` 친구 탭에 "지난주 1위" 카드 추가(`get_friend_week_champion` 호출), 지난주 기록이 없으면(친구가 아예 없었거나 아무도 3라운드 이상 못 깬 경우) 표시 안 함. 번역 키 `last_week_champion` 추가
+- **검증**: `sync_game_session`을 재정의하기 전에 로컬 플레이로 먼저 확인하기로 했었는데 적용을 먼저 하고 테스트가 빠졌던 부분 — DB에 1회용 테스트 계정을 만들어 `start_game_session`→`sync_game_session('finish')`를 직접 호출해서 확인(1라운드에서 일부러 오답 → `mode_records`·`weekly_records`에 동일하게 `best_round:1, best_time:0.03` 기록, `get_friend_group_ranking`·`get_friend_week_champion`도 에러 없이 동작). 테스트 계정은 확인 후 완전히 삭제
+- 빌드(`npm run build`) 확인 완료
 
