@@ -1,4 +1,5 @@
 import type { Lang, MsgPopupState, TFunction } from '../types';
+import { DAILY_GIFT_CYCLE, DAILY_GIFT_IMG } from '../constants/dailyGift';
 
 // 시스템 알림 팝업 (일반 알림, 확인/취소, 이어하기, 세이브 불러오기, 출석 보상)
 interface MessagePopupProps {
@@ -79,6 +80,41 @@ export default function MessagePopup({ t, lang, popup, canClick, onClose, playCl
                 </div>
 
               </div>
+            </div>
+          </>
+        )}
+
+        {/* 출석 보상: 연속 출석 일수 + 7일 주기 진행 (오늘 칸 강조) */}
+        {isDailyGift && popup.dailyGift && (
+          <>
+            <p className="text-base font-black text-[#FF9900] italic uppercase tracking-tight mb-4">
+              {t('popup', 'daily_streak').replace('{{n}}', String(popup.dailyGift.streak))}
+            </p>
+            <div className="grid grid-cols-7 gap-1 w-full mb-6">
+              {DAILY_GIFT_CYCLE.map((g, i) => {
+                const dayNum = i + 1;
+                const isToday = dayNum === popup.dailyGift!.day;
+                const isPast = dayNum < popup.dailyGift!.day;
+                const img = DAILY_GIFT_IMG[g.item];
+                return (
+                  <div
+                    key={dayNum}
+                    className={`relative flex flex-col items-center justify-center rounded-lg py-1 border
+                      ${isToday ? 'border-[#FF9900] bg-[#FF9900]/20' : 'border-zinc-700 bg-zinc-800/60'}
+                      ${isPast ? 'opacity-30' : ''}`}
+                  >
+                    <span className={`text-[8px] font-black ${isToday ? 'text-[#FF9900]' : 'text-zinc-500'}`}>
+                      {isToday ? t('popup', 'daily_today') : `D${dayNum}`}
+                    </span>
+                    {img
+                      ? <img src={`/images/${img}`} alt={g.item} className="w-6 h-6 object-contain" />
+                      : <span className="h-6 flex items-center text-[7px] font-black text-[#ffcc33] leading-none">{t('shop', g.item.toUpperCase())}</span>}
+                    {g.count > 1 && (
+                      <span className="text-[8px] font-black text-white leading-none">×{g.count}</span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </>
         )}
