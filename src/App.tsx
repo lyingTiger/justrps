@@ -107,9 +107,18 @@ export default function App() {
   // 💉 [상태 추가] 이어하기 횟수 관리용
   const [loadCount, setLoadCount] = useState(0);
 
-  // 💉 추천인 입력값 저장을 위한 상태 
+  // 💉 추천인 입력값 저장을 위한 상태
 const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력하는 추천 코드
   const [myReferralCode, setMyReferralCode] = useState('');
+
+  // 🔗 초대 링크(?ref=): 가입 유도용일 뿐, 링크만으로 친구가 되지는 않음
+  // 처음 접속 때 localStorage에 저장해 두면 구글·카카오 로그인 리다이렉트로 ?ref=가 사라져도 남아 있음
+  useEffect(() => {
+    const urlRef = new URLSearchParams(window.location.search).get('ref')?.trim().toUpperCase();
+    if (urlRef) localStorage.setItem('pending_ref_code', urlRef);
+    const savedRef = urlRef || localStorage.getItem('pending_ref_code');
+    if (savedRef) setReferrerName(savedRef);
+  }, []);
 
 
   // 비밀번호 변경 핸들러
@@ -393,6 +402,21 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       }
 
       if (error || !profile) return;
+
+      // 🔗 [초대 링크] 구글·카카오 가입은 signUp options.data로 추천 코드를 못 넘기므로
+      // 로그인 때 localStorage에 남은 ?ref= 값을 서버(set_pending_referral)로 채워 넣음
+      // (가입 24시간이 지났거나 이미 추천이 걸린 계정이면 서버가 아무것도 바꾸지 않음)
+      if (!profile.pending_referral_code && !profile.referred_by) {
+        const savedRefCode = localStorage.getItem('pending_ref_code');
+        if (savedRefCode) {
+          const { data: setOk } = await supabase.rpc('set_pending_referral', { p_code: savedRefCode });
+          localStorage.removeItem('pending_ref_code');
+          if (setOk) {
+            ({ data: profile } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle());
+            if (!profile) return;
+          }
+        }
+      }
 
       // 🤝 [추천 보상] 가입 때 추천 코드를 넣었다면 메일 인증 후 첫 로그인에서 서버가 지급
       let referralShown = false;
@@ -716,6 +740,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
 
         if (data.user) {
           // 1. 기본 프로필은 DB 트리거(handle_new_user)가 가입 선물과 함께 생성
+          // 추천 코드는 서버(profiles.pending_referral_code)에 이미 저장되었으니 로컬 값은 정리
+          localStorage.removeItem('pending_ref_code');
 
           setMsgPopup({
             isOpen: true,
