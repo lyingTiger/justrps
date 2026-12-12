@@ -171,10 +171,10 @@ export default function ShopPage({
       {/* 💉 1. 보유 아이템 인벤토리 (구조 정상화) */}
       <div className="w-full grid grid-cols-4 gap-2 mb-8 p-3 rounded-[12px] bg-zinc-900/50 relative">
         {[
-          { id: 'stop', img: 'itemStop3sec.png', count: userItems.stop, label: 'STOP' },
-          { id: 'switch', img: 'itemSwitchBtn.png', count: userItems.switch, label: 'SWITCH' },
-          { id: 'color', img: 'itemColor.png', count: userItems.color, label: 'COLOR' },
-          { id: 'heal', img: 'itemHeal.png', count: userItems.heal, label: 'HEAL' }
+          { id: 'stop', img: 'itemStop3sec.png', count: userItems.stop, label: 'STOP', bg: 'bg-sky-950', border: 'border-sky-500/60' },
+          { id: 'switch', img: 'itemSwitchBtn.png', count: userItems.switch, label: 'SWITCH', bg: 'bg-violet-950', border: 'border-violet-500/60' },
+          { id: 'color', img: 'itemColor.png', count: userItems.color, label: 'COLOR', bg: 'bg-zinc-800', border: 'border-zinc-400/60' },
+          { id: 'heal', img: 'itemHeal.png', count: userItems.heal, label: 'HEAL', bg: 'bg-green-950', border: 'border-green-500/60' }
         ].map((item) => (
           <div 
             key={item.id} 
@@ -185,16 +185,20 @@ export default function ShopPage({
               if (playClickSound) playClickSound();
             }}
           >
-            <img src={`/images/${item.img}`} alt={item.id} className="w-14 h-14 object-contain" />
+            <div className={`relative w-14 h-14 rounded-[12px] border flex items-center justify-center ${item.bg} ${item.border}`}>
+              <img src={`/images/${item.img}`} alt={item.id} className="w-8 h-8 object-contain" />
+              <div className="absolute -top-1.5 -right-1.5 bg-zinc-800 text-white text-[10px] font-black min-w-[18px] h-[18px] rounded-full flex items-center justify-center border-2 border-zinc-900 px-1 shadow-lg">
+                {item.count}
+              </div>
+            </div>
 
             {/* 💉 [신규] 아이템 이름 라벨 추가 */}
             <span className="text-[9px] font-black text-[#ffcc33] mt-1 uppercase tracking-tighter">
               {t('shop', item.id.toUpperCase())}
             </span>
-
-            <div className="absolute -top-1 -right-1 bg-red-600 text-white text-[10px] font-black min-w-[18px] h-[18px] rounded-full flex items-center justify-center border-2 border-zinc-900 px-1 shadow-lg">
-              {item.count}
-            </div>
+            <span className="text-[7px] font-bold text-zinc-500 uppercase tracking-tighter leading-none">
+              {t('shop', 'MULTI_ONLY')}
+            </span>
 
             {/* 💉 안내창 UI */}
             {infoTarget === item.id && (

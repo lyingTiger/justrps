@@ -1136,34 +1136,46 @@ export default function MultiGameEngine({
             {/* 1. 공격 아이템 그룹 (3종) */}
             <div className="flex gap-3">
               {[
-                { id: 'stop', img: 'itemStop3sec.png' },
-                { id: 'switch', img: 'itemSwitchBtn.png' },
-                { id: 'color', img: 'itemColor.png' }
+                { id: 'stop', img: 'itemStop3sec.png', bg: 'bg-sky-950', border: 'border-sky-500/60' },
+                { id: 'switch', img: 'itemSwitchBtn.png', bg: 'bg-violet-950', border: 'border-violet-500/60' },
+                { id: 'color', img: 'itemColor.png', bg: 'bg-zinc-800', border: 'border-zinc-400/60' }
               ].map((item) => {
+                const count = userItems[item.id as keyof typeof userItems];
                 const isLaunched = launchedAttackId === item.id; // 🔥 내가 이번에 쏜 아이템인가?
-                const isNoStock = userItems[item.id as keyof typeof userItems] <= 0;
+                const isNoStock = count <= 0;
                 const isOtherAttackActive = hasAttackedThisRound && !isLaunched; // 다른 공격이 이미 진행 중인가?
-                
+
                 // 💉 클릭 불가 조건: 개수 0 OR (이미 공격했는데 내가 쏜 게 아님)
                 const isBtnDisabled = isNoStock || (hasAttackedThisRound && !isLaunched);
 
                 return (
-                  <button 
+                  <button
                     key={item.id}
                     onClick={() => !hasAttackedThisRound && !isNoStock && handleItemClick(item.id)}
                     disabled={isBtnDisabled}
-                    className={`relative p-1 rounded-xl transition-all duration-100 
-                      ${isLaunched 
-                        ? 'opacity-50 scale-95 shadow-inner' // ✅ 내가 쏜 것: 컬러 유지 + 50% 투명도 + 눌림 효과
-                        : (isNoStock || isOtherAttackActive)
-                          ? 'grayscale opacity-50 cursor-not-allowed' // ❌ 못 쓰는 것: 회색 + 50% 투명도
-                          : 'bg-zinc-800/50 opacity-100 hover:scale-125 active:rotate-12' // ✨ 사용 가능
+                    className={`relative w-14 h-14 rounded-xl flex items-center justify-center transition-all duration-100 border
+                      ${isLaunched
+                        ? `${item.bg} ${item.border} opacity-60 scale-95 shadow-inner` // ✅ 내가 쏜 것: 컬러 유지 + 눌림 효과
+                        : isNoStock
+                          ? 'bg-zinc-900/60 border-dashed border-zinc-700' // ❌ 보유 0개: 점선 테두리(+자물쇠)
+                          : isOtherAttackActive
+                            ? 'bg-zinc-800/50 border-zinc-700 grayscale opacity-50 cursor-not-allowed' // ❌ 이번 라운드엔 못 씀
+                            : `${item.bg} ${item.border} opacity-100 hover:scale-125 active:rotate-12` // ✨ 사용 가능
                       }`}
                   >
-                    <img src={`/images/${item.img}`} className="w-12 h-12 object-contain" alt={item.id} />
-                    <div className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[8px] font-black min-w-[15px] h-[15px] rounded-full flex items-center justify-center border border-zinc-900 px-0.5">
-                      {userItems[item.id as keyof typeof userItems]}
-                    </div>
+                    {isNoStock ? (
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#52525b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+                        <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                      </svg>
+                    ) : (
+                      <img src={`/images/${item.img}`} className="w-9 h-9 object-contain" alt={item.id} />
+                    )}
+                    {!isNoStock && (
+                      <div className="absolute -top-1.5 -right-1.5 bg-zinc-800 text-white text-[8px] font-black min-w-[15px] h-[15px] rounded-full flex items-center justify-center border border-zinc-600 px-0.5">
+                        {count}
+                      </div>
+                    )}
                   </button>
                 );
               })}
@@ -1172,20 +1184,31 @@ export default function MultiGameEngine({
             <div className="w-[1px] h-6 bg-zinc-700 mx-1"></div>
 
             {/* 2. 치유 아이템 (1종) */}
-            <button 
+            <button
               onClick={() => canHeal && handleItemClick('heal')}
               disabled={!canHeal}
-              className={`relative p-1 rounded-xl transition-all duration-200 
-                ${!canHeal
-                  ? 'grayscale opacity-50 cursor-not-allowed' // 💉 요청하신 50% 투명도 통일
-                  : 'bg-green-500/20 opacity-100 hover:scale-125 active:rotate-12 ring-1 ring-green-500/50 shadow-[0_0_10px_rgba(34,197,94,0.3)]'}
-                ${pendingHeal ? 'bg-green-500 ring-4 ring-green-400 scale-110' : ''}
+              className={`relative w-14 h-14 rounded-xl flex items-center justify-center transition-all duration-200 border
+                ${userItems.heal <= 0
+                  ? 'bg-zinc-900/60 border-dashed border-zinc-700' // ❌ 보유 0개
+                  : !canHeal
+                    ? 'bg-zinc-800/50 border-zinc-700 grayscale opacity-50 cursor-not-allowed' // ❌ 지금은 쓸 상황이 아님(공격받는 중 아님)
+                    : 'bg-green-950 border-green-500/60 opacity-100 hover:scale-125 active:rotate-12 shadow-[0_0_10px_rgba(34,197,94,0.3)]'}
+                ${pendingHeal ? 'bg-green-500 border-green-400 scale-110' : ''}
               `}
             >
-              <img src="/images/itemHeal.png" className="w-12 h-12 object-contain" alt="heal" />
-              <div className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[8px] font-black min-w-[15px] h-[15px] rounded-full flex items-center justify-center border border-zinc-900 px-0.5">
-                {userItems.heal}
-              </div>
+              {userItems.heal <= 0 ? (
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#52525b" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="5" y="11" width="14" height="10" rx="2"></rect>
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4"></path>
+                </svg>
+              ) : (
+                <img src="/images/itemHeal.png" className="w-9 h-9 object-contain" alt="heal" />
+              )}
+              {userItems.heal > 0 && (
+                <div className="absolute -top-1.5 -right-1.5 bg-zinc-800 text-white text-[8px] font-black min-w-[15px] h-[15px] rounded-full flex items-center justify-center border border-zinc-600 px-0.5">
+                  {userItems.heal}
+                </div>
+              )}
             </button>
           </div>
         </div>
