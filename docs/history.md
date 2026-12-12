@@ -74,3 +74,16 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
 - **친구 탭 랭킹 주간 리셋 + 지난주 1위 명예의 전당**은 별도 브랜치(`claude/friend-weekly-ranking`)로 진행 — 거기서 기록
 - **보류 중**: 4번(오늘의 도전)은 통화로 자세한 규칙을 정했지만 "힌트"·"플래시" 아이템이 아직 코드에 없어 구현 전 추가 설계 필요. 6번(비회원 한 판)은 익명 계정 vs 완전 클라이언트 전용 중 선택 필요
 
+## 2026-12-11 — 친구 탭 랭킹 주간 리셋 + 지난주 1위 명예의 전당 (브랜치 `claude/friend-weekly-ranking`)
+통화로 정리한 운영 규칙 11개 중 5번("친구 탭 랭킹은 매주 리셋하고, 지난주 1등 기록은 남겨서 보여 준다")을 구현. 2·3번(보상 팝업·스트릭)은 별도 브랜치 `claude/daily-streak-reward`(PR #5)에서 진행.
+
+- **설계**: 전체 기간 `mode_records` 기준이던 친구 탭 랭킹을 "이번 주(월요일 0시 KST 리셋)" 기준으로 변경. 명예의 전당은 기존 월간 글로벌 `hall_of_fame`(`docs/superpowers/specs/2026-12-07-friend-group-ranking-design.md`)과 달리 친구 그룹이 사람마다 달라서, 조회하는 사람 기준으로 "지난주 1위"를 처음 조회될 때 한 번 계산해 고정 저장하는 방식 채택(별도 전환 배치 없음). 사용자 확인: "일등만"(2·3등은 남기지 않음)
+- DB (마이그레이션 `friend_tab_weekly_reset_and_hall_of_fame`):
+  - `weekly_records`(user_id, mode, week_start별 최고 기록), `friend_week_champions`(user_id별로 본 "지난주 1위" 스냅샷, 닉네임은 그 시점 값으로 고정) 테이블 추가 — 둘 다 RPC로만 접근(직접 조회 불가)
+  - `sync_game_session` 재정의: 기존 `mode_records`(전체기간) upsert 옆에 `weekly_records`(이번 주) upsert 추가 (판정 로직 자체는 변경 없음)
+  - `get_friend_group_ranking(mode)`: `mode_records` 대신 `weekly_records` + 이번 주 기준으로 변경 (본인+친구, `flag:'fast'` 제외, `best_round>=3` 조건은 동일)
+  - `get_friend_week_champion(mode)` 신규: 지난주(현재 주 - 7일) 친구 그룹 1위를 조회해 `friend_week_champions`에 캐시, 이후 같은 사람이 다시 봐도 같은 결과 반환 (`authenticated`만 실행 가능)
+- 프론트: `RankingPage.tsx` 친구 탭에 "지난주 1위" 카드 추가(`get_friend_week_champion` 호출), 지난주 기록이 없으면(친구가 아예 없었거나 아무도 3라운드 이상 못 깬 경우) 표시 안 함. 번역 키 `last_week_champion` 추가
+- **검증**: `sync_game_session`을 재정의하기 전에 로컬 플레이로 먼저 확인하기로 했었는데 적용을 먼저 하고 테스트가 빠졌던 부분 — DB에 1회용 테스트 계정을 만들어 `start_game_session`→`sync_game_session('finish')`를 직접 호출해서 확인(1라운드에서 일부러 오답 → `mode_records`·`weekly_records`에 동일하게 `best_round:1, best_time:0.03` 기록, `get_friend_group_ranking`·`get_friend_week_champion`도 에러 없이 동작). 테스트 계정은 확인 후 완전히 삭제
+- 빌드(`npm run build`) 확인 완료
+
