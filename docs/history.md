@@ -87,3 +87,16 @@ CLAUDE.md에서 옮긴 지난 작업·해결된 문제 기록. 현재 구조와 
 - **검증**: `sync_game_session`을 재정의하기 전에 로컬 플레이로 먼저 확인하기로 했었는데 적용을 먼저 하고 테스트가 빠졌던 부분 — DB에 1회용 테스트 계정을 만들어 `start_game_session`→`sync_game_session('finish')`를 직접 호출해서 확인(1라운드에서 일부러 오답 → `mode_records`·`weekly_records`에 동일하게 `best_round:1, best_time:0.03` 기록, `get_friend_group_ranking`·`get_friend_week_champion`도 에러 없이 동작). 테스트 계정은 확인 후 완전히 삭제
 - 빌드(`npm run build`) 확인 완료
 
+
+## 2026-12-12 — 열린 PR 병합, 1.1.90 배포
+대장 확인을 받으며 PR을 하나씩 병합 (merge commit 방식, 병합 즉시 Vercel 운영 배포).
+
+- **#7** 2026-12-09 이전 마이그레이션 16개 파일 복원 (기록용, 동작 변경 없음)
+- **#4** 초대 링크 `?ref=` 추천 코드 자동입력 + 구글·카카오 가입자 추천 저장 (DB `set_pending_referral`은 이미 운영에 있었음)
+- **#5** 출석 보상 팝업 다시 뜨기 + `login_streak` 쌓기 (DB 이미 적용). 병합 후 #9의 기준 브랜치를 main으로 변경
+- **#6** 친구 탭 주간 리셋 + 지난주 1위 카드 (DB 이미 적용)
+- **#9** 출석 보상 7일 주기 화면 + 상점 HINT·FLASH 재고 표시. 병합 직전 운영 DB에 마이그레이션 `daily_gift_7day_cycle` 적용(`profiles.item_hint`·`item_flash` 칸, `claim_daily_gift` 7일 주기) → 바로 병합
+- 버전: 대장 결정으로 4~6은 그대로 두고 마지막 #9에서 한 번만 1.1.89 → 1.1.90
+- **#8 아이템 버튼 재디자인은 보류** (대장 결정 "나중에"). 브랜치 안의 버전이 1.1.90이라, 병합할 때 최신 main을 합치고 다음 번호(1.1.91)로 바꿔야 함
+- 병합 전 남은 PR 5개를 차례로 합쳐 본 결과 충돌 없음, `vite build` 통과
+- 주의: HINT·FLASH는 출석으로 받기만 하고 아직 게임에서 쓸 수 없음 ("곧 사용 가능" 표시) → 다음 작업인 힌트·플래시 사용 버튼에서 해결
