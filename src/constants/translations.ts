@@ -292,6 +292,7 @@ export const translations = {
     DESC_SWITCH: "Shuffles opponent's buttons\nin the next round.",
     DESC_COLOR: "Turns opponent's problems to grayscale\n in the next round.",
     DESC_HEAL: "Instantly recovers from\nany active attacks.",
+    MULTI_ONLY: "MULTIPLAY ONLY",
     EA: "EA",
     HOURS: "H"
     },
@@ -606,6 +607,7 @@ export const translations = {
     DESC_SWITCH: "다음 라운드에서\n상대방의 버튼 위치를\n뒤바꿉니다.",
     DESC_COLOR: "다음 라운드에서\n상대방의 모든 문제를\n흑백으로 만듭니다.",
     DESC_HEAL: "공격당한 상태를\n즉시 회복합니다.",
+    MULTI_ONLY: "멀티전용",
     EA: "개",
     HOURS: "시간"
     },
