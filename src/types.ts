@@ -29,11 +29,19 @@ export interface UserItems {
   heal: number;
 }
 
+// 혼자 하기 전용 아이템 재고 (출석 보상 7일 주기 5~7일차로 획득)
+export interface SoloItems {
+  hint: number;
+  flash: number;
+}
+
 export interface MsgPopupState {
   isOpen: boolean;
   title: string;
   desc: string;
   onConfirm?: (() => void) | null;
+  // 출석 보상 팝업일 때: 이번에 받으면 몇 일 연속인지와 7일 주기의 몇 일차인지
+  dailyGift?: { streak: number; day: number } | null;
 }
 
 // game_configs 테이블의 원격 설정 (src/hooks/useRemoteConfigs.ts)

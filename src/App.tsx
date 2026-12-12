@@ -28,6 +28,8 @@ import { useRoomParticipants } from './hooks/useRoomParticipants';
 import { useIdleLogout } from './hooks/useIdleLogout';
 import { useVisitorStats } from './hooks/useVisitorStats';
 import { useSessionKickCheck } from './hooks/useSessionKickCheck';
+import { DAILY_GIFT_CYCLE, nextStreak, cycleDay } from './constants/dailyGift';
+import type { SoloItems } from './types';
 import { rollRoundItem, type RoundEvent, type MultiSession } from './utils/gameSeed';
 
 interface UserItems {
@@ -101,6 +103,7 @@ export default function App() {
   
   // App 컴포넌트 내부 상태 선언
   const [userItems, setUserItems] = useState<UserItems>({ stop: 0, switch: 0, color: 0, heal: 0 });
+  const [soloItems, setSoloItems] = useState<SoloItems>({ hint: 0, flash: 0 });
   const [sessionItems, setSessionItems] = useState<UserItems>({ stop: 0, switch: 0, color: 0, heal: 0 });
 
 
@@ -443,16 +446,23 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
       // 📅 [B] 일일 보상 체크 (기존 로직 유지하되 신규 가입자도 포함됨)
       // 한국 시간 기준 날짜 (서버 claim_daily_gift와 같은 기준, 자정 초기화)
       const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().split('T')[0];
+      const yesterday = new Date(Date.now() + 9 * 3600 * 1000 - 86400 * 1000).toISOString().split('T')[0];
       const lastLogin = profile.last_login_date;
 
       // 가입 날짜가 1900-01-01이므로, 신규 가입자도 무조건 이 조건문을 통과하게 됩니다.
       if (!referralShown && !hasCheckedDailyRef.current && lastLogin !== today) {
         hasCheckedDailyRef.current = true;
 
+        // 7일 주기 출석 보상: 받으면 몇 일 연속인지 미리 계산해서 오늘 보상을 보여 줌 (실제 지급은 서버)
+        const streak = nextStreak(lastLogin, profile.login_streak, yesterday);
+        const day = cycleDay(streak);
+        const gift = DAILY_GIFT_CYCLE[day - 1];
+
         setMsgPopup({
           isOpen: true,
           title: t('popup', 'daily_reward_title'),
-          desc: t('popup', 'daily_reward_desc'),
+          desc: `${t('shop', gift.item.toUpperCase())} ×${gift.count}`,
+          dailyGift: { streak, day },
           onConfirm: async () => {
             // 일일 보상: 서버에서 하루 1번만 지급 (날짜 갱신 포함)
             const { error: giftError } = await supabase.rpc('claim_daily_gift');
@@ -460,7 +470,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
             
             // 최종 데이터 새로고침
             await fetchUserData(userId);
-            setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null }));
+            setMsgPopup(prev => ({ ...prev, isOpen: false, onConfirm: null, dailyGift: null }));
           }
         });
       }
@@ -500,6 +510,8 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
         color: profile.item_color || 0,
         heal: profile.item_heal || 0
       });
+      // 혼자 하기 전용 아이템 (출석 보상 5~7일차로만 획득)
+      setSoloItems({ hint: profile.item_hint || 0, flash: profile.item_flash || 0 });
 
 
       localStorage.setItem('cached_nickname', newName);
@@ -1611,6 +1623,7 @@ const [referrerName, setReferrerName] = useState(''); // 회원가입 때 입력
             }}
             // 광고 보상 아이템 (DB 지급은 서버 함수 claim_ad_reward가 처리)
             onItemsUpdated={(items) => setUserItems(items)}
+            soloItems={soloItems}
           />
         }
 

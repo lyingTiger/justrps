@@ -8,6 +8,7 @@ interface ShopPageProps {
   userCoins: number;
   userItems: { stop: number; switch: number; color: number; heal: number };
   onItemsUpdated: (items: { stop: number; switch: number; color: number; heal: number }) => void;
+  soloItems?: { hint: number; flash: number }; // 혼자 하기 전용 (출석 보상으로만 획득)
   onBack: () => void;
   currentUserId: string | null;
   onUpdateCoins: (newAmount: number) => void;
@@ -23,6 +24,7 @@ export default function ShopPage({
   userCoins, 
   userItems, 
   onItemsUpdated, 
+  soloItems,
   onBack, 
   currentUserId,
   onUpdateCoins,
@@ -219,6 +221,20 @@ export default function ShopPage({
           </div>
         ))}
       </div>
+
+      {/* 혼자 하기 전용 아이템 (HINT·FLASH): 하나라도 있을 때만 표시. 아이콘이 생기기 전까지 글자로 */}
+      {soloItems && (soloItems.hint > 0 || soloItems.flash > 0) && (
+        <div className="w-full -mt-6 mb-8 px-3 py-2 rounded-[12px] bg-zinc-900/50 flex items-center justify-between">
+          <div className="flex gap-4">
+            {(['hint', 'flash'] as const).map(id => (
+              <span key={id} className="text-[11px] font-black text-[#ffcc33] uppercase tracking-tighter">
+                {t('shop', id.toUpperCase())} <span className="text-white">×{soloItems[id]}</span>
+              </span>
+            ))}
+          </div>
+          <span className="text-[9px] font-bold text-zinc-500">{t('shop', 'SOLO_ONLY')}</span>
+        </div>
+      )}
 
       <div className="w-full mb-1 ml-1 flex justify-between items-baseline">
         <span className="text-[10px] font-black text-zinc-400 uppercase tracking-widest italic">
